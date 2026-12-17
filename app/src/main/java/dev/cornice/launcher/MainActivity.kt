@@ -1,11 +1,13 @@
 package dev.cornice.launcher
 
 import android.Manifest
+import android.app.ActivityOptions
 import android.app.role.RoleManager
 import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -197,12 +199,26 @@ class MainActivity : ComponentActivity() {
         if (!reconfigure) pendingWidget = id
         try {
             widgetHost.startAppWidgetConfigureActivityForResult(
-                this, id, 0, if (reconfigure) RECONFIGURE_WIDGET else CONFIGURE_WIDGET, null,
+                this, id, 0, if (reconfigure) RECONFIGURE_WIDGET else CONFIGURE_WIDGET, launchFromHome(),
             )
         } catch (_: Exception) {
             // Schermata di configurazione assente o non avviabile: il widget va bene anche così.
             if (!reconfigure) place(id)
         }
+    }
+
+    /**
+     * La schermata di configurazione la avvia Android per conto nostro. Senza questo permesso
+     * esplicito One UI la blocca come avvio dallo sfondo e restituisce subito "annullato".
+     */
+    private fun launchFromHome(): Bundle {
+        val mode = if (Build.VERSION.SDK_INT >= 36) {
+            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE
+        } else {
+            @Suppress("DEPRECATION")
+            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+        }
+        return ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(mode).toBundle()
     }
 
     @Deprecated("La configurazione dei widget passa ancora da qui")
