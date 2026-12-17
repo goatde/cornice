@@ -1,0 +1,20 @@
+.gradle/
+.idea/
+.kotlin/
+build/
+local.properties
+*.iml
+.DS_Store
+
+# Mai nel repo: chiavi di firma e pacchetti pronti (gli APK vanno nelle Releases).
+*.keystore
+*.jks
+keystore.properties
+*.apk
+*.aab
+/cornice-sorgenti-*.zip
+*.p12
+*.pem
+*.apks
+*.hprof
+.env

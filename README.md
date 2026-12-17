@@ -1,0 +1,61 @@
+# Cornice
+
+A home screen for Android tablets that does three jobs: a launcher, a study desk, and a dashboard
+for when you put the tablet down.
+
+The look comes from [Caelestia shell](https://github.com/caelestia-dots/shell): a frame around your
+wallpaper, panels that slide in from the edges, and colours taken from the image.
+
+![Cornice's home screen, with colours taken from the wallpaper](docs/home.jpg)
+
+Written in Kotlin with Jetpack Compose. Tested on a Galaxy Tab A8 with Android 14 (One UI 6.1) and
+on the Android 16 emulator.
+
+## What it does
+
+### Home screen
+
+- **Colours from the wallpaper**: pick an image and the frame, the panels and the app icons follow
+  its palette.
+
+### Study
+
+- **Pomodoro-style timer**: 50 or 25 minute sessions and 10 minute breaks, one tap away.
+
+### Dashboard
+
+- **Clock**: a full-screen panel with the time and the battery.
+- **Knows when you are there**: the front camera lets the screen turn off when nobody is around.
+  While charging, it turns it back on when you return.
+
+## Install
+
+Requires Android 14 or later. Download the APK from [Releases](../../releases) and open it on the
+tablet, or install it from a computer:
+
+```
+adb install Cornice-0.4.apk
+```
+
+Then press Home, choose Cornice and tap "Always". Keep your previous launcher installed: it usually
+still handles the recent apps screen. To go back to it: Settings > Apps > Default apps > Home app.
+
+## Privacy
+
+- The app has no internet permission.
+- Camera frames stay in memory only while they are analysed. They are never saved.
+- Face detection uses Google's ML Kit, which runs on the device but is not open source.
+- Cornice reads only the wallpaper folder you choose, not all your photos.
+- Settings stay on the device: Android backup is turned off.
+
+## License
+
+Copyright (C) 2026 goatde. Cornice is free software under the [GNU General Public License v3.0](LICENSE)
+or, at your option, any later version. You may use, modify and redistribute it, also for a fee, as long
+as you pass on the source code under the same license. It comes with no warranty.
+
+As an additional permission under section 7 of that license, you may combine Cornice with Google's
+ML Kit and the Google libraries it needs, and distribute the result, even though they are not free
+software.
+
+The license does not cover the name Cornice and its icon: a modified version needs its own.

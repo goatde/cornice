@@ -1,0 +1,168 @@
+package dev.cornice.launcher.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Button
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import dev.cornice.launcher.apps.AppEntry
+import dev.cornice.launcher.focus.FocusState
+import dev.cornice.launcher.focus.Phase
+
+data class HomeState(
+    val now: Long,
+    val battery: Battery?,
+    val apps: List<AppEntry>,
+    val dock: List<AppEntry>,
+    val dockKeys: List<String>,
+    val drawerOpen: Boolean,
+    val query: String,
+    val focus: FocusState,
+    val todayMinutes: Int,
+    val isDefaultLauncher: Boolean,
+    val wallpapers: WallpaperState,
+)
+
+class HomeActions(
+    val app: AppActions,
+    val openDrawer: () -> Unit,
+    val closePanels: () -> Unit,
+    val query: (String) -> Unit,
+    val startFocus: (Phase, Int) -> Unit,
+    val stopFocus: () -> Unit,
+    val openPanel: () -> Unit,
+    val becomeDefault: () -> Unit,
+    val wallpapers: WallpaperActions,
+)
+
+@Composable
+fun HomeScreen(state: HomeState, actions: HomeActions) {
+    val systemBottom = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
+    val insets = FrameInsets(bottom = maxOf(EdgeWidth, systemBottom))
+
+    CompositionLocalProvider(
+        LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+        LocalThemedIcons provides state.wallpapers.themedIcons,
+    ) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .wallpaperFrame(MaterialTheme.colorScheme.surfaceContainer, insets),
+        ) {
+            val roomy = maxWidth > 900.dp
+            Rail(
+                now = state.now,
+                battery = state.battery,
+                onApps = { if (state.drawerOpen) actions.closePanels() else actions.openDrawer() },
+                onWallpapers = actions.wallpapers.toggle,
+                onPanel = actions.openPanel,
+                modifier = Modifier.padding(bottom = insets.bottom),
+            )
+
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(insets.asPadding())
+                    .clipToBounds()
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures { _, dy ->
+                            if (dy < -12f) actions.openDrawer() else if (dy > 12f) actions.closePanels()
+                        }
+                    }
+                    .pointerInput(Unit) { detectTapGestures { actions.closePanels() } },
+            ) {
+                AnimatedVisibility(
+                    visible = !state.drawerOpen && !state.wallpapers.open,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                    enter = slideInHorizontally { it },
+                    exit = slideOutHorizontally { it },
+                ) {
+                    FocusCard(
+                        state = state.focus,
+                        todayMinutes = state.todayMinutes,
+                        onStart = actions.startFocus,
+                        onStop = actions.stopFocus,
+                    )
+                }
+
+                if (!state.isDefaultLauncher) {
+                    Button(
+                        onClick = actions.becomeDefault,
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp),
+                    ) { Text("Usa Cornice come schermata Home") }
+                }
+
+                AnimatedVisibility(
+                    visible = !state.drawerOpen && !state.wallpapers.open,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    enter = slideInVertically { it },
+                    exit = slideOutVertically { it },
+                ) {
+                    Dock(state.dock, actions.app, onApps = actions.openDrawer)
+                }
+
+                AnimatedVisibility(
+                    visible = state.wallpapers.open,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    enter = slideInVertically { it },
+                    exit = slideOutVertically { it },
+                ) {
+                    WallpaperPicker(
+                        state.wallpapers,
+                        actions.wallpapers,
+                        modifier = Modifier
+                            .widthIn(max = 1000.dp)
+                            .fillMaxWidth()
+                            .pointerInput(Unit) { detectTapGestures { } },
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = state.drawerOpen,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    enter = slideInVertically { it },
+                    exit = slideOutVertically { it },
+                ) {
+                    Drawer(
+                        apps = state.apps,
+                        dockKeys = state.dockKeys,
+                        query = state.query,
+                        onQuery = actions.query,
+                        actions = actions.app,
+                        modifier = Modifier
+                            .widthIn(max = if (roomy) 820.dp else 700.dp)
+                            .fillMaxWidth()
+                            .fillMaxHeight(if (systemBottom > 200.dp) 1f else 0.82f)
+                            .pointerInput(Unit) { detectTapGestures { } },
+                    )
+                }
+            }
+        }
+    }
+}
