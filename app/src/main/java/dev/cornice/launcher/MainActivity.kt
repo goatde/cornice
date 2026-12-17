@@ -3,7 +3,6 @@ package dev.cornice.launcher
 import android.Manifest
 import android.app.role.RoleManager
 import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProviderInfo
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -190,8 +189,8 @@ class MainActivity : ComponentActivity() {
 
     private fun configureOrPlace(id: Int) {
         val info = widgetManager.getAppWidgetInfo(id) ?: return discard(id)
-        val optional = info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0
-        if (info.configure != null && !optional) startConfigure(id, reconfigure = false) else place(id)
+        // Anche quando la dichiarano facoltativa: Gmail senza la scelta dell'account resta vuoto.
+        if (info.configure != null) startConfigure(id, reconfigure = false) else place(id)
     }
 
     private fun startConfigure(id: Int, reconfigure: Boolean) {
