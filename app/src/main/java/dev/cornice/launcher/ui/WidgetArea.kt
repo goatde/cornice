@@ -1,7 +1,9 @@
 package dev.cornice.launcher.ui
 
 import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
+import android.widget.RemoteViews
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.util.SizeF
@@ -11,6 +13,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowColumn
@@ -43,6 +48,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
@@ -58,6 +66,8 @@ import androidx.core.graphics.drawable.toBitmap
 import dev.cornice.launcher.widgets.PlacedWidget
 import dev.cornice.launcher.widgets.WidgetSize
 import dev.cornice.launcher.widgets.WidgetView
+import dev.cornice.launcher.widgets.naturalSize
+import dev.cornice.launcher.widgets.sizeFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import android.util.SparseIntArray
@@ -110,12 +120,20 @@ private fun HostedWidget(
     val view = remember(widget.id) { actions.view(widget) } ?: return
     val info = view.appWidgetInfo
     var menu by remember { mutableStateOf(false) }
-    val density = LocalDensity.current
-    val width = maxOf(widget.size.width.dp, with(density) { (info?.minWidth ?: 0).toDp() })
-    val height = maxOf(widget.size.height.dp, with(density) { (info?.minHeight ?: 0).toDp() })
+    val density = LocalDensity.current.density
+    val size = info?.sizeFor(widget.size, density) ?: SizeF(300f, 200f)
+    val width = size.width.dp
+    val height = size.height.dp
 
-    LaunchedEffect(view, width, height) {
-        view.updateAppWidgetSize(Bundle(), listOf(SizeF(width.value, height.value)))
+    LaunchedEffect(view, size) {
+        // Anche i valori vecchi (min e max), che molti widget leggono ancora per scegliere il layout.
+        val options = Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, size.width.toInt())
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, size.width.toInt())
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, size.height.toInt())
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, size.height.toInt())
+        }
+        view.updateAppWidgetSize(options, listOf(size))
     }
     // La Home ignora i gesti che partono qui: scorrere dentro un widget non apre l'elenco app.
     Box(
@@ -163,7 +181,12 @@ private fun HostedWidget(
 
 /** L'elenco dei widget installati, raggruppati per app. */
 @Composable
-fun WidgetPicker(choices: List<WidgetChoice>?, actions: WidgetActions, modifier: Modifier = Modifier) {
+fun WidgetPicker(
+    choices: List<WidgetChoice>?,
+    colors: SparseIntArray?,
+    actions: WidgetActions,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         modifier = modifier,
         shape = AttachedShape(Edge.Bottom),
@@ -184,7 +207,7 @@ fun WidgetPicker(choices: List<WidgetChoice>?, actions: WidgetActions, modifier:
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(choices, key = { it.info.provider.flattenToString() }) { choice ->
-                    ChoiceTile(choice, actions)
+                    ChoiceTile(choice, colors, actions)
                 }
             }
         }
@@ -193,31 +216,85 @@ fun WidgetPicker(choices: List<WidgetChoice>?, actions: WidgetActions, modifier:
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChoiceTile(choice: WidgetChoice, actions: WidgetActions) {
-    val preview by produceState<ImageBitmap?>(null, choice) {
-        value = withContext(Dispatchers.IO) {
-            runCatching { actions.preview(choice)?.toBitmap(360, 240)?.asImageBitmap() }.getOrNull()
-        }
-    }
-    Column(
+private fun ChoiceTile(choice: WidgetChoice, colors: SparseIntArray?, actions: WidgetActions) {
+    Box(
         Modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .combinedClickable(onClickLabel = "Aggiungi") { actions.add(choice) }
-            .padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
-        Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
-            preview?.let { Image(it, null, Modifier.fillMaxWidth().height(120.dp), contentScale = ContentScale.Fit) }
+        Column(
+            Modifier.fillMaxWidth().padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BoxWithConstraints(
+                Modifier.fillMaxWidth().height(PREVIEW_HEIGHT).clipToBounds(),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (choice.info.previewLayout != 0) {
+                    LivePreview(choice.info, colors, maxWidth, maxHeight)
+                } else {
+                    ImagePreview(choice, actions)
+                }
+            }
+            Row { Text(choice.app, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
+            Text(
+                choice.label,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
         }
-        Row { Text(choice.app, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
-        Text(
-            choice.label,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
+        // Sopra l'anteprima: i tocchi aggiungono il widget invece di arrivare ai suoi pulsanti.
+        Box(Modifier.matchParentSize().combinedClickable(onClickLabel = "Aggiungi") { actions.add(choice) })
     }
+}
+
+private val PREVIEW_HEIGHT = 140.dp
+
+/**
+ * L'anteprima che il widget disegna da sé (Android 12 e successivi): resa alla sua misura vera e
+ * rimpicciolita per stare nella casella, senza cambiarne le proporzioni.
+ */
+@Composable
+private fun LivePreview(info: AppWidgetProviderInfo, colors: SparseIntArray?, boxWidth: Dp, boxHeight: Dp) {
+    val size = info.naturalSize(LocalDensity.current.density)
+    val scale = minOf(boxWidth.value / size.width, boxHeight.value / size.height, 1f)
+    AndroidView(
+        factory = { context ->
+            AppWidgetHostView(context).apply {
+                setAppWidget(-1, info)
+                if (colors != null) setColorResources(colors)
+                try {
+                    updateAppWidget(RemoteViews(info.provider.packageName, info.previewLayout))
+                } catch (_: RuntimeException) {
+                    // Un layout che non si lascia disegnare fuori dalla sua app: resta la casella vuota.
+                }
+            }
+        },
+        modifier = Modifier
+            .requiredSize(size.width.dp, size.height.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+    )
+}
+
+/** L'immagine d'anteprima, o l'icona dell'app, con le sue proporzioni. */
+@Composable
+private fun ImagePreview(choice: WidgetChoice, actions: WidgetActions) {
+    val preview by produceState<ImageBitmap?>(null, choice) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val drawable = actions.preview(choice) ?: return@runCatching null
+                val w = drawable.intrinsicWidth.takeIf { it > 0 } ?: 192
+                val h = drawable.intrinsicHeight.takeIf { it > 0 } ?: 192
+                val fit = minOf(1f, 480f / maxOf(w, h))
+                drawable.toBitmap((w * fit).toInt().coerceAtLeast(1), (h * fit).toInt().coerceAtLeast(1)).asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    preview?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
 }

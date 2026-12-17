@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.util.SizeF
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.ViewConfiguration
@@ -11,11 +12,41 @@ import androidx.compose.runtime.Immutable
 import androidx.core.content.edit
 import kotlin.math.hypot
 
-/** Le tre misure che si possono scegliere, in dp. Mai sotto il minimo dichiarato dal widget. */
-enum class WidgetSize(val width: Int, val height: Int, val label: String) {
-    SMALL(300, 200, "Piccolo"),
-    MEDIUM(360, 320, "Medio"),
-    LARGE(420, 460, "Grande"),
+/**
+ * Le tre misure che si possono scegliere, come proporzione della misura prevista dal widget:
+ * così un widget largo e basso resta largo e basso, invece di essere tirato in un rettangolo fisso.
+ */
+enum class WidgetSize(val scale: Float, val label: String) {
+    SMALL(0.8f, "Piccolo"),
+    MEDIUM(1f, "Medio"),
+    LARGE(1.35f, "Grande"),
+}
+
+/** Una cella della griglia di un launcher, in dp, per i widget che chiedono un numero di celle. */
+private const val CELL = 96f
+private const val GAP = 16f
+
+/** La misura in dp con cui il widget è pensato: le celle che chiede, altrimenti il minimo. */
+fun AppWidgetProviderInfo.naturalSize(density: Float): SizeF {
+    fun cells(n: Int) = n * CELL + (n - 1) * GAP
+    val width = if (targetCellWidth > 0) cells(targetCellWidth) else minWidth / density
+    val height = if (targetCellHeight > 0) cells(targetCellHeight) else minHeight / density
+    return SizeF(width.coerceAtLeast(CELL), height.coerceAtLeast(CELL / 2))
+}
+
+/** La misura in dp per la scelta fatta, solo lungo i lati che il widget lascia cambiare. */
+fun AppWidgetProviderInfo.sizeFor(size: WidgetSize, density: Float): SizeF {
+    val natural = naturalSize(density)
+    fun side(base: Float, resizable: Boolean, min: Int, max: Int): Float {
+        if (!resizable) return base
+        val low = (if (min > 0) min / density else base * 0.5f).coerceAtLeast(40f)
+        val high = if (max > 0) max / density else base * 2f
+        return (base * size.scale).coerceIn(low, maxOf(low, high).coerceAtMost(760f))
+    }
+    return SizeF(
+        side(natural.width, resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL != 0, minResizeWidth, maxResizeWidth),
+        side(natural.height, resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL != 0, minResizeHeight, maxResizeHeight),
+    )
 }
 
 @Immutable

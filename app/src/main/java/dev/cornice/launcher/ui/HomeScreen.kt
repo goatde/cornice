@@ -169,6 +169,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                 ) {
                     WidgetPicker(
                         state.widgetChoices,
+                        state.widgetColors,
                         actions.widgets,
                         modifier = Modifier
                             .widthIn(max = 1000.dp)
