@@ -18,6 +18,8 @@ on the Android 16 emulator.
 - **Colours from the wallpaper**: pick an image and the frame, the panels and the app icons follow
   its palette.
 - **Widgets**: any app's widgets, in the colours of the wallpaper.
+- **Your setup in a file**: dock, widgets and colours are saved on the tablet, ready to restore after
+  a reinstall.
 
 ### Study
 
@@ -47,7 +49,8 @@ still handles the recent apps screen. To go back to it: Settings > Apps > Defaul
 - Camera frames stay in memory only while they are analysed. They are never saved.
 - Face detection uses Google's ML Kit, which runs on the device but is not open source.
 - Cornice reads only the wallpaper folder you choose, not all your photos.
-- Settings stay on the device: Android backup is turned off.
+- Settings stay on the device: Android backup is turned off. The configuration file is written
+  only to the tablet's Documents folder.
 
 ## License
 

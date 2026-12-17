@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +56,8 @@ data class WallpaperState(
     val applying: Uri? = null,
     val failed: Boolean = false,
     val themedIcons: Boolean = true,
+    /** L'esito dell'ultimo ripristino della configurazione. */
+    val configMessage: String? = null,
 )
 
 class WallpaperActions(
@@ -63,6 +66,8 @@ class WallpaperActions(
     val apply: (Wallpaper) -> Unit,
     val thumbnail: suspend (Wallpaper) -> ImageBitmap?,
     val themedIcons: (Boolean) -> Unit,
+    /** Apre il selettore di file nella cartella della configurazione. */
+    val restoreConfig: () -> Unit,
 )
 
 /** Il pannello degli sfondi: un tocco e lo sfondo cambia, con lui i colori di tutta la Home. */
@@ -91,6 +96,7 @@ fun WallpaperPicker(state: WallpaperState, actions: WallpaperActions, modifier: 
                     Text("Icone a tema", style = MaterialTheme.typography.labelLarge)
                     Switch(checked = state.themedIcons, onCheckedChange = null)
                 }
+                TextButton(onClick = actions.restoreConfig) { Text("Ripristina Home") }
                 if (state.hasFolder) {
                     FilledTonalButton(onClick = actions.pickFolder) { Text("Cambia cartella") }
                 }
@@ -111,6 +117,14 @@ fun WallpaperPicker(state: WallpaperState, actions: WallpaperActions, modifier: 
                     state.loading -> CircularProgressIndicator()
                     else -> Message("In questa cartella non ci sono immagini.", null) { }
                 }
+            }
+            state.configMessage?.let {
+                Text(
+                    it,
+                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                )
             }
             if (state.failed) {
                 Text(

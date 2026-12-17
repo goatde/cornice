@@ -4,6 +4,15 @@ import android.Manifest
 import android.app.ActivityOptions
 import android.app.role.RoleManager
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.Context
+import android.net.Uri
+import android.os.Process
+import android.provider.DocumentsContract
+import androidx.lifecycle.lifecycleScope
+import dev.cornice.launcher.config.ConfigFile
+import dev.cornice.launcher.widgets.WidgetSize
+import kotlinx.coroutines.launch
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -65,6 +74,20 @@ class MainActivity : ComponentActivity() {
     private val bindWidget = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) configureOrPlace(pendingWidget) else discard(pendingWidget)
     }
+    /** Il selettore di file, già aperto in Documenti/Cornice. */
+    private class OpenConfig : ActivityResultContracts.OpenDocument() {
+        override fun createIntent(context: Context, input: Array<String>): Intent =
+            super.createIntent(context, input).putExtra(DocumentsContract.EXTRA_INITIAL_URI, ConfigFile.folderUri)
+    }
+
+    private val openConfig = registerForActivityResult(OpenConfig()) { uri ->
+        if (uri != null) lifecycleScope.launch { restore(uri) }
+    }
+
+    /** I widget da ricreare dopo un ripristino, uno alla volta: alcuni chiedono permesso o account. */
+    private val restoreQueue = ArrayDeque<Pair<AppWidgetProviderInfo, WidgetSize>>()
+    private var pendingSize = WidgetSize.MEDIUM
+
     private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -118,6 +141,13 @@ class MainActivity : ComponentActivity() {
                 apply = model::applyWallpaper,
                 thumbnail = model::thumbnail,
                 themedIcons = model::useThemedIcons,
+                restoreConfig = {
+                    try {
+                        openConfig.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
+                    } catch (_: ActivityNotFoundException) {
+                        // Selettore di file disattivato.
+                    }
+                },
             ),
         )
 
@@ -165,6 +195,33 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         widgetHost.stopListening()
+        // Ogni volta che si lascia la Home: il file è sempre quello dell'ultima sistemazione.
+        model.saveConfig { id -> widgetManager.getAppWidgetInfo(id)?.provider?.flattenToString() }
+    }
+
+    private suspend fun restore(uri: Uri) {
+        val config = ConfigFile.read(this, uri) ?: return model.configUnreadable()
+        model.applyConfig(config)
+        val installed = widgetManager.getInstalledProvidersForProfile(Process.myUserHandle())
+            .associateBy { it.provider.flattenToString() }
+        // Quelli già nella Home non si duplicano; quelli di app non installate si saltano.
+        val present = model.widgets.mapNotNull { widgetManager.getAppWidgetInfo(it.id)?.provider?.flattenToString() }
+            .toMutableList()
+        restoreQueue.clear()
+        config.widgets.forEach { saved ->
+            if (!present.remove(saved.provider)) {
+                val info = installed[saved.provider] ?: return@forEach
+                val size = WidgetSize.entries.find { it.name == saved.size } ?: WidgetSize.MEDIUM
+                restoreQueue.addLast(info to size)
+            }
+        }
+        nextRestore()
+    }
+
+    private fun nextRestore() {
+        if (pendingWidget != AppWidgetManager.INVALID_APPWIDGET_ID) return
+        val (info, size) = restoreQueue.removeFirstOrNull() ?: return
+        addWidget(info, size)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -172,19 +229,22 @@ class MainActivity : ComponentActivity() {
         outState.putInt(PENDING_WIDGET, pendingWidget)
     }
 
-    private fun addWidget(choice: WidgetChoice) {
+    private fun addWidget(choice: WidgetChoice) = addWidget(choice.info, WidgetSize.MEDIUM)
+
+    private fun addWidget(info: AppWidgetProviderInfo, size: WidgetSize) {
         model.closePanels()
         val id = widgetHost.allocateAppWidgetId()
         pendingWidget = id
-        if (widgetManager.bindAppWidgetIdIfAllowed(id, choice.info.profile, choice.info.provider, null)) {
+        pendingSize = size
+        if (widgetManager.bindAppWidgetIdIfAllowed(id, info.profile, info.provider, null)) {
             configureOrPlace(id)
         } else {
             // La prima volta per ogni app Android chiede il permesso.
             bindWidget.launch(
                 Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, choice.info.provider)
-                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, choice.info.profile),
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, info.profile),
             )
         }
     }
@@ -230,14 +290,18 @@ class MainActivity : ComponentActivity() {
 
     private fun place(id: Int) {
         pendingWidget = AppWidgetManager.INVALID_APPWIDGET_ID
-        model.placeWidget(id)
+        model.placeWidget(id, pendingSize)
+        nextRestore()
     }
 
     private fun discard(id: Int) {
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
-        if (id == pendingWidget) pendingWidget = AppWidgetManager.INVALID_APPWIDGET_ID
+        val wasPending = id == pendingWidget
+        if (wasPending) pendingWidget = AppWidgetManager.INVALID_APPWIDGET_ID
         model.forgetWidget(id)
         widgetHost.deleteAppWidgetId(id)
+        // Un widget annullato durante il ripristino non ferma gli altri.
+        if (wasPending) nextRestore()
     }
 
     /** Toglie i widget di app disinstallate e gli id rimasti a metà di un'aggiunta annullata. */

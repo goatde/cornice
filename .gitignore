@@ -18,3 +18,4 @@ keystore.properties
 *.apks
 *.hprof
 .env
+cornice-config*.json

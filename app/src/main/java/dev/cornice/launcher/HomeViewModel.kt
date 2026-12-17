@@ -23,6 +23,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import dev.cornice.launcher.ui.WidgetChoice
+import dev.cornice.launcher.config.ConfigFile
+import dev.cornice.launcher.config.HomeConfig
+import dev.cornice.launcher.config.SavedWidget
 import dev.cornice.launcher.widgets.PlacedWidget
 import dev.cornice.launcher.widgets.WidgetSize
 import dev.cornice.launcher.widgets.WidgetStore
@@ -89,7 +92,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         drawerOpen = false
         widgetPickerOpen = false
         query = ""
-        wallpapers = wallpapers.copy(open = false, failed = false)
+        wallpapers = wallpapers.copy(open = false, failed = false, configMessage = null)
     }
 
     fun openWidgetPicker() {
@@ -114,9 +117,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             .sortedWith(compareBy({ it.app.lowercase() }, { it.label.lowercase() }))
     }
 
-    fun placeWidget(id: Int) {
+    fun placeWidget(id: Int, size: WidgetSize = WidgetSize.MEDIUM) {
         if (widgets.any { it.id == id }) return
-        widgets = widgets + PlacedWidget(id, WidgetSize.MEDIUM)
+        widgets = widgets + PlacedWidget(id, size)
         widgetStore.save(widgets)
     }
 
@@ -129,6 +132,35 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun resizeWidget(widget: PlacedWidget, size: WidgetSize) {
         widgets = widgets.map { if (it.id == widget.id) it.copy(size = size) else it }
         widgetStore.save(widgets)
+    }
+
+    /** Scrive la Home nel file di configurazione; [provider] dà l'app di ogni widget dal suo id. */
+    fun saveConfig(provider: (Int) -> String?) {
+        val config = HomeConfig(
+            dock = dockKeys,
+            widgets = widgets.mapNotNull { widget -> provider(widget.id)?.let { SavedWidget(it, widget.size.name) } },
+            themedIcons = repository.themedIcons,
+            seeds = WallpaperPalette.seeds.value,
+        )
+        viewModelScope.launch { ConfigFile.save(getApplication(), config) }
+    }
+
+    /** Dock, icone e colori subito; i widget li ricrea l'Activity, che ha l'host. */
+    fun applyConfig(config: HomeConfig) {
+        dockKeys = config.dock.distinct().take(DOCK_LIMIT)
+        repository.saveDock(dockKeys)
+        useThemedIcons(config.themedIcons)
+        config.seeds?.let { seeds ->
+            viewModelScope.launch {
+                val id = wallpaperManager.getWallpaperId(WallpaperManager.FLAG_SYSTEM)
+                WallpaperPalette.set(getApplication(), id, seeds)
+            }
+        }
+        wallpapers = wallpapers.copy(configMessage = "Home ripristinata.")
+    }
+
+    fun configUnreadable() {
+        wallpapers = wallpapers.copy(configMessage = "Questo file non è una configurazione di Cornice.")
     }
 
     fun toggleWallpapers() {
