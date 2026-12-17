@@ -12,7 +12,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import android.R.color as SystemColor
+import android.util.SparseIntArray
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,17 +40,80 @@ private class Tones(private val hue: Float, private val chroma: Float) {
     operator fun invoke(tone: Int) = Color(ColorUtils.M3HCTToColor(hue, chroma, tone.toFloat()))
 }
 
+/** Le cinque famiglie di tinte di Material 3, ricavate dallo sfondo. */
+private class Palette(seeds: Seeds) {
+    val p: Tones
+    val s: Tones
+    val t: Tones
+    val n: Tones
+    val v: Tones
+
+    init {
+        val (accentHue, accentChroma) = FloatArray(3).also { ColorUtils.colorToM3HCT(seeds.accent, it) }
+        val (baseHue, baseChroma) = FloatArray(3).also { ColorUtils.colorToM3HCT(seeds.base, it) }
+        // Uno sfondo in bianco e nero resta tale, gli altri hanno sempre un accento riconoscibile.
+        val colorful = accentChroma >= 8f
+        p = Tones(accentHue, if (colorful) accentChroma.coerceIn(36f, 64f) else accentChroma)
+        s = Tones(accentHue, if (colorful) 24f else accentChroma)
+        t = Tones((accentHue + 60f) % 360f, if (colorful) 28f else accentChroma)
+        n = Tones(baseHue, baseChroma.coerceAtMost(8f))
+        v = Tones(baseHue, baseChroma.coerceAtMost(12f))
+    }
+}
+
+/**
+ * Gli stessi colori nei nomi della palette di sistema (SystemColor.system_accent1_500 e così via). I widget
+ * delle altre app li usano: passati a [android.appwidget.AppWidgetHostView.setColorResources],
+ * anche Gmail o Calendario prendono i colori dello sfondo.
+ */
+fun systemColors(seeds: Seeds): SparseIntArray {
+    val palette = Palette(seeds)
+    val families = listOf(
+        palette.p to SYSTEM_ACCENT1, palette.s to SYSTEM_ACCENT2, palette.t to SYSTEM_ACCENT3,
+        palette.n to SYSTEM_NEUTRAL1, palette.v to SYSTEM_NEUTRAL2,
+    )
+    return SparseIntArray().apply {
+        for ((tones, ids) in families) ids.forEachIndexed { i, id -> put(id, tones(SYSTEM_TONES[i]).toArgb()) }
+    }
+}
+
+/** Le sfumature 0, 10, 50, 100 … 1000 di Android corrispondono a queste luminosità. */
+private val SYSTEM_TONES = intArrayOf(100, 99, 95, 90, 80, 70, 60, 50, 40, 30, 20, 10, 0)
+
+private val SYSTEM_ACCENT1 = intArrayOf(
+    SystemColor.system_accent1_0, SystemColor.system_accent1_10, SystemColor.system_accent1_50, SystemColor.system_accent1_100,
+    SystemColor.system_accent1_200, SystemColor.system_accent1_300, SystemColor.system_accent1_400, SystemColor.system_accent1_500,
+    SystemColor.system_accent1_600, SystemColor.system_accent1_700, SystemColor.system_accent1_800, SystemColor.system_accent1_900,
+    SystemColor.system_accent1_1000,
+)
+private val SYSTEM_ACCENT2 = intArrayOf(
+    SystemColor.system_accent2_0, SystemColor.system_accent2_10, SystemColor.system_accent2_50, SystemColor.system_accent2_100,
+    SystemColor.system_accent2_200, SystemColor.system_accent2_300, SystemColor.system_accent2_400, SystemColor.system_accent2_500,
+    SystemColor.system_accent2_600, SystemColor.system_accent2_700, SystemColor.system_accent2_800, SystemColor.system_accent2_900,
+    SystemColor.system_accent2_1000,
+)
+private val SYSTEM_ACCENT3 = intArrayOf(
+    SystemColor.system_accent3_0, SystemColor.system_accent3_10, SystemColor.system_accent3_50, SystemColor.system_accent3_100,
+    SystemColor.system_accent3_200, SystemColor.system_accent3_300, SystemColor.system_accent3_400, SystemColor.system_accent3_500,
+    SystemColor.system_accent3_600, SystemColor.system_accent3_700, SystemColor.system_accent3_800, SystemColor.system_accent3_900,
+    SystemColor.system_accent3_1000,
+)
+private val SYSTEM_NEUTRAL1 = intArrayOf(
+    SystemColor.system_neutral1_0, SystemColor.system_neutral1_10, SystemColor.system_neutral1_50, SystemColor.system_neutral1_100,
+    SystemColor.system_neutral1_200, SystemColor.system_neutral1_300, SystemColor.system_neutral1_400, SystemColor.system_neutral1_500,
+    SystemColor.system_neutral1_600, SystemColor.system_neutral1_700, SystemColor.system_neutral1_800, SystemColor.system_neutral1_900,
+    SystemColor.system_neutral1_1000,
+)
+private val SYSTEM_NEUTRAL2 = intArrayOf(
+    SystemColor.system_neutral2_0, SystemColor.system_neutral2_10, SystemColor.system_neutral2_50, SystemColor.system_neutral2_100,
+    SystemColor.system_neutral2_200, SystemColor.system_neutral2_300, SystemColor.system_neutral2_400, SystemColor.system_neutral2_500,
+    SystemColor.system_neutral2_600, SystemColor.system_neutral2_700, SystemColor.system_neutral2_800, SystemColor.system_neutral2_900,
+    SystemColor.system_neutral2_1000,
+)
+
 /** I ruoli e le luminosità di Material 3, con le tinte dello sfondo. */
 private fun colorScheme(seeds: Seeds, dark: Boolean): ColorScheme {
-    val (accentHue, accentChroma) = FloatArray(3).also { ColorUtils.colorToM3HCT(seeds.accent, it) }
-    val (baseHue, baseChroma) = FloatArray(3).also { ColorUtils.colorToM3HCT(seeds.base, it) }
-    // Uno sfondo in bianco e nero resta tale, gli altri hanno sempre un accento riconoscibile.
-    val colorful = accentChroma >= 8f
-    val p = Tones(accentHue, if (colorful) accentChroma.coerceIn(36f, 64f) else accentChroma)
-    val s = Tones(accentHue, if (colorful) 24f else accentChroma)
-    val t = Tones((accentHue + 60f) % 360f, if (colorful) 28f else accentChroma)
-    val n = Tones(baseHue, baseChroma.coerceAtMost(8f))
-    val v = Tones(baseHue, baseChroma.coerceAtMost(12f))
+    val (p, s, t, n, v) = Palette(seeds).let { listOf(it.p, it.s, it.t, it.n, it.v) }
     val e = Tones(25f, 84f)
     return if (dark) {
         darkColorScheme(

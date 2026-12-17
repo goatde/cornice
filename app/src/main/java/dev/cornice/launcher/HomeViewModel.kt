@@ -5,6 +5,9 @@ import android.app.WallpaperManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,7 +19,13 @@ import dev.cornice.launcher.ui.WallpaperState
 import dev.cornice.launcher.wallpaper.Wallpaper
 import dev.cornice.launcher.wallpaper.WallpaperPalette
 import dev.cornice.launcher.wallpaper.WallpaperRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
+import dev.cornice.launcher.ui.WidgetChoice
+import dev.cornice.launcher.widgets.PlacedWidget
+import dev.cornice.launcher.widgets.WidgetSize
+import dev.cornice.launcher.widgets.WidgetStore
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -38,6 +47,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     var dockKeys by mutableStateOf(repository.loadDock())
         private set
     var drawerOpen by mutableStateOf(false)
+    private val widgetStore = WidgetStore(application)
+    var widgets by mutableStateOf(widgetStore.load())
+        private set
+    var widgetPickerOpen by mutableStateOf(false)
+        private set
+    /** null mentre si caricano. */
+    var widgetChoices by mutableStateOf<List<WidgetChoice>?>(null)
+        private set
     var query by mutableStateOf("")
     var wallpapers by mutableStateOf(
         WallpaperState(
@@ -70,8 +87,48 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closePanels() {
         drawerOpen = false
+        widgetPickerOpen = false
         query = ""
         wallpapers = wallpapers.copy(open = false, failed = false)
+    }
+
+    fun openWidgetPicker() {
+        closePanels()
+        widgetPickerOpen = true
+        viewModelScope.launch {
+            widgetChoices = withContext(Dispatchers.IO) { loadWidgetChoices() }
+        }
+    }
+
+    private fun loadWidgetChoices(): List<WidgetChoice> {
+        val context = getApplication<Application>()
+        val pm = context.packageManager
+        return AppWidgetManager.getInstance(context).getInstalledProvidersForProfile(Process.myUserHandle())
+            .filter { it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0 }
+            .map { info ->
+                val app = runCatching {
+                    pm.getApplicationLabel(pm.getApplicationInfo(info.provider.packageName, 0)).toString()
+                }.getOrDefault(info.provider.packageName)
+                WidgetChoice(info, info.loadLabel(pm), app)
+            }
+            .sortedWith(compareBy({ it.app.lowercase() }, { it.label.lowercase() }))
+    }
+
+    fun placeWidget(id: Int) {
+        if (widgets.any { it.id == id }) return
+        widgets = widgets + PlacedWidget(id, WidgetSize.MEDIUM)
+        widgetStore.save(widgets)
+    }
+
+    /** Toglie dalla Home; liberare l'id presso il sistema tocca all'Activity che ha l'host. */
+    fun forgetWidget(id: Int) {
+        widgets = widgets.filterNot { it.id == id }
+        widgetStore.save(widgets)
+    }
+
+    fun resizeWidget(widget: PlacedWidget, size: WidgetSize) {
+        widgets = widgets.map { if (it.id == widget.id) it.copy(size = size) else it }
+        widgetStore.save(widgets)
     }
 
     fun toggleWallpapers() {

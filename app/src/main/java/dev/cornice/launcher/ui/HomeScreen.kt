@@ -26,12 +26,22 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import android.util.SparseIntArray
 import dev.cornice.launcher.apps.AppEntry
+import dev.cornice.launcher.widgets.PlacedWidget
 import dev.cornice.launcher.focus.FocusState
 import dev.cornice.launcher.focus.Phase
 
@@ -47,6 +57,10 @@ data class HomeState(
     val todayMinutes: Int,
     val isDefaultLauncher: Boolean,
     val wallpapers: WallpaperState,
+    val widgets: List<PlacedWidget>,
+    val widgetColors: SparseIntArray?,
+    val widgetPickerOpen: Boolean,
+    val widgetChoices: List<WidgetChoice>?,
 )
 
 class HomeActions(
@@ -59,6 +73,7 @@ class HomeActions(
     val openPanel: () -> Unit,
     val becomeDefault: () -> Unit,
     val wallpapers: WallpaperActions,
+    val widgets: WidgetActions,
 )
 
 @Composable
@@ -76,6 +91,9 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                 .wallpaperFrame(MaterialTheme.colorScheme.surfaceContainer, insets),
         ) {
             val roomy = maxWidth > 900.dp
+            val widgetBounds = remember { mutableStateMapOf<Int, Rect>() }
+            var origin by remember { mutableStateOf(Offset.Zero) }
+            val onWidget = { point: Offset -> widgetBounds.values.any { it.contains(point + origin) } }
             Rail(
                 now = state.now,
                 battery = state.battery,
@@ -90,15 +108,31 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                     .fillMaxSize()
                     .padding(insets.asPadding())
                     .clipToBounds()
+                    .onGloballyPositioned { origin = it.positionInRoot() }
                     .pointerInput(Unit) {
-                        detectVerticalDragGestures { _, dy ->
+                        var start = Offset.Zero
+                        detectVerticalDragGestures(onDragStart = { start = it }) { _, dy ->
+                            if (onWidget(start)) return@detectVerticalDragGestures
                             if (dy < -12f) actions.openDrawer() else if (dy > 12f) actions.closePanels()
                         }
                     }
-                    .pointerInput(Unit) { detectTapGestures { actions.closePanels() } },
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = { if (!onWidget(it)) actions.closePanels() },
+                            onLongPress = { if (!onWidget(it)) actions.widgets.openPicker() },
+                        )
+                    },
             ) {
+                WidgetArea(
+                    state.widgets,
+                    state.widgetColors,
+                    actions.widgets,
+                    onBounds = { id, bounds -> if (bounds == null) widgetBounds.remove(id) else widgetBounds[id] = bounds },
+                    modifier = Modifier.align(Alignment.TopStart).padding(end = if (roomy) 260.dp else 0.dp),
+                )
+
                 AnimatedVisibility(
-                    visible = !state.drawerOpen && !state.wallpapers.open,
+                    visible = !state.drawerOpen && !state.wallpapers.open && !state.widgetPickerOpen,
                     modifier = Modifier.align(Alignment.CenterEnd),
                     enter = slideInHorizontally { it },
                     exit = slideOutHorizontally { it },
@@ -119,12 +153,29 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                 }
 
                 AnimatedVisibility(
-                    visible = !state.drawerOpen && !state.wallpapers.open,
+                    visible = !state.drawerOpen && !state.wallpapers.open && !state.widgetPickerOpen,
                     modifier = Modifier.align(Alignment.BottomCenter),
                     enter = slideInVertically { it },
                     exit = slideOutVertically { it },
                 ) {
                     Dock(state.dock, actions.app, onApps = actions.openDrawer)
+                }
+
+                AnimatedVisibility(
+                    visible = state.widgetPickerOpen,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    enter = slideInVertically { it },
+                    exit = slideOutVertically { it },
+                ) {
+                    WidgetPicker(
+                        state.widgetChoices,
+                        actions.widgets,
+                        modifier = Modifier
+                            .widthIn(max = 1000.dp)
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.82f)
+                            .pointerInput(Unit) { detectTapGestures { } },
+                    )
                 }
 
                 AnimatedVisibility(

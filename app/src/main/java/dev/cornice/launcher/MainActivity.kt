@@ -2,6 +2,8 @@ package dev.cornice.launcher
 
 import android.Manifest
 import android.app.role.RoleManager
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -28,9 +30,18 @@ import dev.cornice.launcher.ui.HomeActions
 import dev.cornice.launcher.ui.HomeScreen
 import dev.cornice.launcher.ui.HomeState
 import dev.cornice.launcher.ui.WallpaperActions
+import dev.cornice.launcher.ui.WidgetActions
+import dev.cornice.launcher.ui.WidgetChoice
+import dev.cornice.launcher.ui.systemColors
+import dev.cornice.launcher.widgets.CorniceWidgetHost
+import dev.cornice.launcher.widgets.WidgetView
 import dev.cornice.launcher.ui.rememberBattery
 import dev.cornice.launcher.ui.rememberNow
 import dev.cornice.launcher.wallpaper.WallpaperPalette
+
+private const val PENDING_WIDGET = "pendingWidget"
+private const val CONFIGURE_WIDGET = 11
+private const val RECONFIGURE_WIDGET = 12
 
 class MainActivity : ComponentActivity() {
 
@@ -44,6 +55,15 @@ class MainActivity : ComponentActivity() {
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(model::useWallpaperFolder)
     }
+    private val widgetHost by lazy { CorniceWidgetHost(applicationContext) }
+    private val widgetManager by lazy { AppWidgetManager.getInstance(this) }
+
+    /** Il widget in attesa del permesso o della configurazione: sopravvive alla rotazione. */
+    private var pendingWidget = AppWidgetManager.INVALID_APPWIDGET_ID
+
+    private val bindWidget = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) configureOrPlace(pendingWidget) else discard(pendingWidget)
+    }
     private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,6 +73,8 @@ class MainActivity : ComponentActivity() {
         hideStatusBar()
         FocusTimer.restore(this)
         WallpaperPalette.restore(this)
+        pendingWidget = savedInstanceState?.getInt(PENDING_WIDGET, pendingWidget) ?: pendingWidget
+        cleanUpWidgets()
 
         val actions = HomeActions(
             app = AppActions(model::launch, model::toggleDock, model::openDetails),
@@ -68,6 +90,21 @@ class MainActivity : ComponentActivity() {
             becomeDefault = {
                 requestRole.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
             },
+            widgets = WidgetActions(
+                openPicker = model::openWidgetPicker,
+                add = ::addWidget,
+                remove = { discard(it.id) },
+                resize = model::resizeWidget,
+                reconfigure = { startConfigure(it.id, reconfigure = true) },
+                view = { widget ->
+                    widgetManager.getAppWidgetInfo(widget.id)?.let { info ->
+                        widgetHost.createView(this, widget.id, info) as? WidgetView
+                    }
+                },
+                preview = { choice ->
+                    choice.info.loadPreviewImage(this, 0) ?: choice.info.loadIcon(this, 0)
+                },
+            ),
             wallpapers = WallpaperActions(
                 toggle = model::toggleWallpapers,
                 pickFolder = {
@@ -89,6 +126,7 @@ class MainActivity : ComponentActivity() {
             val focus by FocusTimer.state.collectAsStateWithLifecycle()
             val today by FocusTimer.todayMinutes.collectAsStateWithLifecycle()
             val dock = remember(model.apps, model.dockKeys) { model.dock }
+            val seeds by WallpaperPalette.seeds.collectAsStateWithLifecycle()
 
             // Una Home non si chiude: "indietro" serve solo a richiudere i pannelli.
             BackHandler { model.closePanels() }
@@ -107,11 +145,91 @@ class MainActivity : ComponentActivity() {
                         todayMinutes = today,
                         isDefaultLauncher = isDefault,
                         wallpapers = model.wallpapers,
+                        widgets = model.widgets,
+                        widgetColors = seeds?.let(::systemColors),
+                        widgetPickerOpen = model.widgetPickerOpen,
+                        widgetChoices = model.widgetChoices,
                     ),
                     actions,
                 )
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        widgetHost.startListening()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        widgetHost.stopListening()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(PENDING_WIDGET, pendingWidget)
+    }
+
+    private fun addWidget(choice: WidgetChoice) {
+        model.closePanels()
+        val id = widgetHost.allocateAppWidgetId()
+        pendingWidget = id
+        if (widgetManager.bindAppWidgetIdIfAllowed(id, choice.info.profile, choice.info.provider, null)) {
+            configureOrPlace(id)
+        } else {
+            // La prima volta per ogni app Android chiede il permesso.
+            bindWidget.launch(
+                Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, choice.info.provider)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, choice.info.profile),
+            )
+        }
+    }
+
+    private fun configureOrPlace(id: Int) {
+        val info = widgetManager.getAppWidgetInfo(id) ?: return discard(id)
+        val optional = info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0
+        if (info.configure != null && !optional) startConfigure(id, reconfigure = false) else place(id)
+    }
+
+    private fun startConfigure(id: Int, reconfigure: Boolean) {
+        if (!reconfigure) pendingWidget = id
+        try {
+            widgetHost.startAppWidgetConfigureActivityForResult(
+                this, id, 0, if (reconfigure) RECONFIGURE_WIDGET else CONFIGURE_WIDGET, null,
+            )
+        } catch (_: Exception) {
+            // Schermata di configurazione assente o non avviabile: il widget va bene anche così.
+            if (!reconfigure) place(id)
+        }
+    }
+
+    @Deprecated("La configurazione dei widget passa ancora da qui")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != CONFIGURE_WIDGET) return
+        if (resultCode == RESULT_OK) place(pendingWidget) else discard(pendingWidget)
+    }
+
+    private fun place(id: Int) {
+        pendingWidget = AppWidgetManager.INVALID_APPWIDGET_ID
+        model.placeWidget(id)
+    }
+
+    private fun discard(id: Int) {
+        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        if (id == pendingWidget) pendingWidget = AppWidgetManager.INVALID_APPWIDGET_ID
+        model.forgetWidget(id)
+        widgetHost.deleteAppWidgetId(id)
+    }
+
+    /** Toglie i widget di app disinstallate e gli id rimasti a metà di un'aggiunta annullata. */
+    private fun cleanUpWidgets() {
+        val placed = model.widgets.map { it.id }.toSet()
+        model.widgets.filter { widgetManager.getAppWidgetInfo(it.id) == null }.forEach { discard(it.id) }
+        widgetHost.appWidgetIds.filter { it !in placed && it != pendingWidget }.forEach(widgetHost::deleteAppWidgetId)
     }
 
     override fun onResume() {

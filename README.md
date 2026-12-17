@@ -17,6 +17,7 @@ on the Android 16 emulator.
 
 - **Colours from the wallpaper**: pick an image and the frame, the panels and the app icons follow
   its palette.
+- **Widgets**: any app's widgets, in the colours of the wallpaper.
 
 ### Study
 
@@ -34,7 +35,7 @@ Requires Android 14 or later. Download the APK from [Releases](../../releases) a
 tablet, or install it from a computer:
 
 ```
-adb install Cornice-0.4.apk
+adb install Cornice-0.5.0.apk
 ```
 
 Then press Home, choose Cornice and tap "Always". Keep your previous launcher installed: it usually
