@@ -3,31 +3,35 @@ package dev.cornice.launcher.ui
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
-import android.widget.RemoteViews
 import android.graphics.drawable.Drawable
 import android.os.Bundle
-import android.util.SizeF
+import android.util.SparseIntArray
+import android.widget.RemoteViews
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowColumn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -37,40 +41,45 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
+import dev.cornice.launcher.widgets.Cells
 import dev.cornice.launcher.widgets.PlacedWidget
-import dev.cornice.launcher.widgets.WidgetSize
+import dev.cornice.launcher.widgets.SpanLimits
+import dev.cornice.launcher.widgets.WidgetGrid
 import dev.cornice.launcher.widgets.WidgetView
 import dev.cornice.launcher.widgets.naturalSize
-import dev.cornice.launcher.widgets.sizeFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import android.util.SparseIntArray
+import kotlin.math.roundToInt
 
 /** Un widget disponibile, con quello che serve per mostrarlo nell'elenco. */
 @Immutable
@@ -80,15 +89,22 @@ class WidgetActions(
     val openPicker: () -> Unit,
     val add: (WidgetChoice) -> Unit,
     val remove: (PlacedWidget) -> Unit,
-    val resize: (PlacedWidget, WidgetSize) -> Unit,
+    /** Sposta o ridimensiona: le nuove celle sono già controllate, libere e dentro la griglia. */
+    val move: (Int, Cells) -> Unit,
     val reconfigure: (PlacedWidget) -> Unit,
     /** null se il widget non esiste più, per esempio dopo aver disinstallato l'app. */
+    val info: (Int) -> AppWidgetProviderInfo?,
     val view: (PlacedWidget) -> WidgetView?,
     val preview: suspend (WidgetChoice) -> Drawable?,
 )
 
-/** I widget sopra lo sfondo, in colonne che partono dall'angolo in alto a sinistra. */
-@OptIn(ExperimentalLayoutApi::class)
+private val Gap = WidgetGrid.GAP.dp
+
+/**
+ * I widget su una griglia invisibile che riempie l'area. Dal menu di un widget si entra nella
+ * modifica: lo si trascina per spostarlo e si tirano le maniglie sui lati per ridimensionarlo,
+ * sempre a celle intere, come nelle Home di Android.
+ */
 @Composable
 fun WidgetArea(
     widgets: List<PlacedWidget>,
@@ -98,20 +114,60 @@ fun WidgetArea(
     onBounds: (Int, Rect?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    FlowColumn(
-        modifier = modifier.padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    BoxWithConstraints(modifier) {
+        val grid = remember(maxWidth, maxHeight) { WidgetGrid.fit(maxWidth.value, maxHeight.value) }
+        val density = LocalDensity.current.density
+        var editing by remember { mutableStateOf<Int?>(null) }
+
+        // I widget appena aggiunti, o ripristinati senza posizione, vanno nel primo posto libero.
+        LaunchedEffect(widgets, grid) {
+            val taken = widgets.mapNotNull { it.cells?.let(grid::clamp) }.toMutableList()
+            widgets.filter { it.cells == null }.forEach { widget ->
+                val info = actions.info(widget.id) ?: return@forEach
+                val limits = grid.limits(info, density)
+                val spot = grid.firstFree(limits.defaultCols, limits.defaultRows, taken)
+                    ?: grid.firstFree(limits.cols.first, limits.rows.first, taken)
+                    ?: Cells(0, 0, limits.cols.first, limits.rows.first)
+                taken += spot
+                actions.move(widget.id, spot)
+            }
+        }
+
+        // In modifica, un tocco fuori dal widget la chiude.
+        if (editing != null) {
+            Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { editing = null } })
+        }
+
         widgets.forEach { widget ->
-            androidx.compose.runtime.key(widget.id) { HostedWidget(widget, colors, actions, onBounds) }
+            val cells = widget.cells?.let(grid::clamp) ?: return@forEach
+            key(widget.id) {
+                HostedWidget(
+                    widget = widget,
+                    cells = cells,
+                    grid = grid,
+                    others = widgets.filter { it.id != widget.id }.mapNotNull { it.cells?.let(grid::clamp) },
+                    editing = editing == widget.id,
+                    onEdit = { editing = if (it) widget.id else null },
+                    colors = colors,
+                    actions = actions,
+                    onBounds = onBounds,
+                )
+            }
         }
     }
 }
 
+/** Di quanto, in pixel, sono stati tirati i quattro lati durante un ridimensionamento. */
+private data class Edges(val left: Float = 0f, val top: Float = 0f, val right: Float = 0f, val bottom: Float = 0f)
+
 @Composable
-private fun HostedWidget(
+private fun BoxScope.HostedWidget(
     widget: PlacedWidget,
+    cells: Cells,
+    grid: WidgetGrid,
+    others: List<Cells>,
+    editing: Boolean,
+    onEdit: (Boolean) -> Unit,
     colors: SparseIntArray?,
     actions: WidgetActions,
     onBounds: (Int, Rect?) -> Unit,
@@ -119,12 +175,31 @@ private fun HostedWidget(
     DisposableEffect(widget.id) { onDispose { onBounds(widget.id, null) } }
     val view = remember(widget.id) { actions.view(widget) } ?: return
     val info = view.appWidgetInfo
+    val density = LocalDensity.current
+    val limits = remember(info, grid) {
+        info?.let { grid.limits(it, density.density) } ?: SpanLimits(cells.cols, cells.rows, 1..grid.columns, 1..grid.rows)
+    }
     var menu by remember { mutableStateOf(false) }
-    val density = LocalDensity.current.density
-    val size = info?.sizeFor(widget.size, density) ?: SizeF(300f, 200f)
-    val width = size.width.dp
-    val height = size.height.dp
+    var drag by remember { mutableStateOf(Offset.Zero) }
+    var edges by remember { mutableStateOf(Edges()) }
+    val stepX = with(density) { (grid.cellWidth.dp + Gap).toPx() }
+    val stepY = with(density) { (grid.cellHeight.dp + Gap).toPx() }
 
+    // Le celle in cui finirebbe il widget lasciandolo adesso.
+    val target = if (drag != Offset.Zero) {
+        cells.copy(col = cells.col + (drag.x / stepX).roundToInt(), row = cells.row + (drag.y / stepY).roundToInt())
+    } else {
+        resized(cells, edges, stepX, stepY, limits)
+    }
+    val valid = grid.fits(target) && others.none(target::overlaps)
+    // I gesti restano attivi tra un disegno e l'altro: al rilascio deve valere la posizione di adesso.
+    val commit by rememberUpdatedState {
+        if (valid && target != cells) actions.move(widget.id, target)
+        drag = Offset.Zero
+        edges = Edges()
+    }
+
+    val size = grid.size(cells.cols, cells.rows)
     LaunchedEffect(view, size) {
         // Anche i valori vecchi (min e max), che molti widget leggono ancora per scegliere il layout.
         val options = Bundle().apply {
@@ -135,34 +210,75 @@ private fun HostedWidget(
         }
         view.updateAppWidgetSize(options, listOf(size))
     }
+
+    // Dove finirà: il contorno compare durante il trascinamento, rosso se lo spazio è occupato.
+    if (editing && target != cells) {
+        val ghost = grid.size(target.cols, target.rows)
+        Box(
+            Modifier
+                .offset(cellX(grid, target.col), cellY(grid, target.row))
+                .size(ghost.width.dp, ghost.height.dp)
+                .border(
+                    2.dp,
+                    if (valid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    RoundedCornerShape(28.dp),
+                ),
+        )
+    }
+
     // La Home ignora i gesti che partono qui: scorrere dentro un widget non apre l'elenco app.
     Box(
-        Modifier.onGloballyPositioned { onBounds(widget.id, it.boundsInRoot()) },
+        Modifier
+            .offset(cellX(grid, cells.col), cellY(grid, cells.row))
+            .size(size.width.dp, size.height.dp)
+            .graphicsLayer {
+                translationX = drag.x
+                translationY = drag.y
+            }
+            .onGloballyPositioned { onBounds(widget.id, it.boundsInRoot()) },
     ) {
         AndroidView(
             factory = { view.apply { onLongPress = { menu = true } } },
             modifier = Modifier
-                .size(width, height)
+                .fillMaxSize()
                 // Lo sfondo lo disegna il widget: qui solo gli angoli, come nel resto della Home.
                 .clip(RoundedCornerShape(28.dp)),
             update = { if (colors != null) it.setColorResources(colors) else it.resetColorResources() },
         )
+        if (editing) {
+            // Sopra il widget: in modifica i tocchi spostano, non arrivano ai suoi pulsanti.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(28.dp))
+                    .pointerInput(Unit) {
+                        detectDragGestures(onDragEnd = { commit() }, onDragCancel = { drag = Offset.Zero }) { change, amount ->
+                            change.consume()
+                            drag += amount
+                        }
+                    },
+            )
+            val cancel = { edges = Edges() }
+            // Solo sui lati che il widget lascia cambiare.
+            if (limits.cols.first != limits.cols.last) {
+                Handle(Alignment.CenterStart, { commit() }, cancel) { edges = edges.copy(left = edges.left + it.x) }
+                Handle(Alignment.CenterEnd, { commit() }, cancel) { edges = edges.copy(right = edges.right + it.x) }
+            }
+            if (limits.rows.first != limits.rows.last) {
+                Handle(Alignment.TopCenter, { commit() }, cancel) { edges = edges.copy(top = edges.top + it.y) }
+                Handle(Alignment.BottomCenter, { commit() }, cancel) { edges = edges.copy(bottom = edges.bottom + it.y) }
+            }
+        }
         DropdownMenu(
             expanded = menu,
             onDismissRequest = { menu = false },
             shape = RoundedCornerShape(20.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         ) {
-            WidgetSize.entries.forEach { size ->
-                DropdownMenuItem(
-                    text = { Text(if (size == widget.size) "${size.label} ✓" else size.label) },
-                    onClick = {
-                        menu = false
-                        actions.resize(widget, size)
-                    },
-                )
-            }
-            HorizontalDivider()
+            DropdownMenuItem(text = { Text("Sposta e ridimensiona") }, onClick = {
+                menu = false
+                onEdit(true)
+            })
             if (info?.widgetFeatures?.and(AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE) != 0 &&
                 info?.configure != null
             ) {
@@ -171,13 +287,58 @@ private fun HostedWidget(
                     actions.reconfigure(widget)
                 })
             }
+            HorizontalDivider()
             DropdownMenuItem(text = { Text("Rimuovi") }, onClick = {
                 menu = false
+                onEdit(false)
                 actions.remove(widget)
             })
         }
     }
 }
+/** Una maniglia sul bordo del widget in modifica: tirandola si sposta quel lato. */
+@Composable
+private fun BoxScope.Handle(alignment: Alignment, onEnd: () -> Unit, onCancel: () -> Unit, onDrag: (Offset) -> Unit) {
+    val end by rememberUpdatedState(onEnd)
+    Box(
+        Modifier
+            .align(alignment)
+            .size(44.dp)
+            .pointerInput(Unit) {
+                detectDragGestures(onDragEnd = { end() }, onDragCancel = onCancel) { change, amount ->
+                    change.consume()
+                    onDrag(amount)
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary)
+                .border(3.dp, MaterialTheme.colorScheme.onPrimary, CircleShape),
+        )
+    }
+}
+
+/**
+ * Le celle dopo aver tirato i lati di [edges] pixel, arrotondate alla cella più vicina e tenute
+ * nei limiti del widget: se un lato supera il limite, si ferma lui e non l'altro.
+ */
+private fun resized(cells: Cells, edges: Edges, stepX: Float, stepY: Float, limits: SpanLimits): Cells {
+    var left = cells.col + (edges.left / stepX).roundToInt()
+    var right = cells.right + (edges.right / stepX).roundToInt()
+    var top = cells.row + (edges.top / stepY).roundToInt()
+    var bottom = cells.bottom + (edges.bottom / stepY).roundToInt()
+    if (edges.left != 0f) left = right - (right - left).coerceIn(limits.cols) else right = left + (right - left).coerceIn(limits.cols)
+    if (edges.top != 0f) top = bottom - (bottom - top).coerceIn(limits.rows) else bottom = top + (bottom - top).coerceIn(limits.rows)
+    return Cells(left, top, right - left, bottom - top)
+}
+
+private fun cellX(grid: WidgetGrid, col: Int): Dp = (col * (grid.cellWidth + WidgetGrid.GAP)).dp
+
+private fun cellY(grid: WidgetGrid, row: Int): Dp = (row * (grid.cellHeight + WidgetGrid.GAP)).dp
 
 /** L'elenco dei widget installati, raggruppati per app. */
 @Composable

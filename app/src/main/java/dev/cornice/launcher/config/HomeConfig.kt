@@ -9,13 +9,16 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
 import dev.cornice.launcher.wallpaper.Seeds
+import dev.cornice.launcher.widgets.Cells
+import dev.cornice.launcher.widgets.formatCells
+import dev.cornice.launcher.widgets.parseCells
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Un widget com'era nella Home: l'app che lo fornisce e la misura scelta. */
-data class SavedWidget(val provider: String, val size: String)
+/** Un widget com'era nella Home: l'app che lo fornisce e le celle che occupava. */
+data class SavedWidget(val provider: String, val cells: Cells?)
 
 /**
  * La Home in un file, per ritrovarla dopo una reinstallazione o su un altro tablet. Gli id dei
@@ -33,7 +36,12 @@ data class HomeConfig(
         .put("dock", JSONArray(dock))
         .put(
             "widgets",
-            JSONArray(widgets.map { JSONObject().put("provider", it.provider).put("size", it.size) }),
+            JSONArray(
+                widgets.map { widget ->
+                    JSONObject().put("provider", widget.provider)
+                        .apply { widget.cells?.let { put("cells", formatCells(it)) } }
+                },
+            ),
         )
         .put("themedIcons", themedIcons)
         .apply { seeds?.let { put("palette", JSONObject().put("accent", it.accent).put("base", it.base)) } }
@@ -55,7 +63,9 @@ data class HomeConfig(
                     dock = List(dock.length()) { dock.getString(it) },
                     widgets = List(widgets.length()) {
                         val item = widgets.getJSONObject(it)
-                        SavedWidget(item.getString("provider"), item.optString("size", "MEDIUM"))
+                        // I primi file avevano "size" al posto di "cells": quei widget
+                        // tornano nel primo posto libero.
+                        SavedWidget(item.getString("provider"), parseCells(item.optString("cells")))
                     },
                     themedIcons = json.optBoolean("themedIcons", true),
                     seeds = json.optJSONObject("palette")?.let { Seeds(it.getInt("accent"), it.getInt("base")) },

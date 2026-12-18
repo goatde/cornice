@@ -27,7 +27,7 @@ import dev.cornice.launcher.config.ConfigFile
 import dev.cornice.launcher.config.HomeConfig
 import dev.cornice.launcher.config.SavedWidget
 import dev.cornice.launcher.widgets.PlacedWidget
-import dev.cornice.launcher.widgets.WidgetSize
+import dev.cornice.launcher.widgets.Cells
 import dev.cornice.launcher.widgets.WidgetStore
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -117,9 +117,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             .sortedWith(compareBy({ it.app.lowercase() }, { it.label.lowercase() }))
     }
 
-    fun placeWidget(id: Int, size: WidgetSize = WidgetSize.MEDIUM) {
+    /** [cells] null: il primo posto libero lo sceglie la Home, che conosce la griglia. */
+    fun placeWidget(id: Int, cells: Cells? = null) {
         if (widgets.any { it.id == id }) return
-        widgets = widgets + PlacedWidget(id, size)
+        widgets = widgets + PlacedWidget(id, cells)
         widgetStore.save(widgets)
     }
 
@@ -129,8 +130,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         widgetStore.save(widgets)
     }
 
-    fun resizeWidget(widget: PlacedWidget, size: WidgetSize) {
-        widgets = widgets.map { if (it.id == widget.id) it.copy(size = size) else it }
+    fun moveWidget(id: Int, cells: Cells) {
+        widgets = widgets.map { if (it.id == id) it.copy(cells = cells) else it }
         widgetStore.save(widgets)
     }
 
@@ -138,7 +139,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun saveConfig(provider: (Int) -> String?) {
         val config = HomeConfig(
             dock = dockKeys,
-            widgets = widgets.mapNotNull { widget -> provider(widget.id)?.let { SavedWidget(it, widget.size.name) } },
+            widgets = widgets.mapNotNull { widget -> provider(widget.id)?.let { SavedWidget(it, widget.cells) } },
             themedIcons = repository.themedIcons,
             seeds = WallpaperPalette.seeds.value,
         )

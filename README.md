@@ -17,7 +17,7 @@ on the Android 16 emulator.
 
 - **Colours from the wallpaper**: pick an image and the frame, the panels and the app icons follow
   its palette.
-- **Widgets**: any app's widgets, in the colours of the wallpaper.
+- **Widgets**: any app's widgets, on a grid, with move and resize.
 - **Your setup in a file**: dock, widgets and colours are saved on the tablet, ready to restore after
   a reinstall.
 

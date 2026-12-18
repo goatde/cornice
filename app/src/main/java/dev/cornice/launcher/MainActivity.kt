@@ -11,7 +11,7 @@ import android.os.Process
 import android.provider.DocumentsContract
 import androidx.lifecycle.lifecycleScope
 import dev.cornice.launcher.config.ConfigFile
-import dev.cornice.launcher.widgets.WidgetSize
+import dev.cornice.launcher.widgets.Cells
 import kotlinx.coroutines.launch
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -85,8 +85,8 @@ class MainActivity : ComponentActivity() {
     }
 
     /** I widget da ricreare dopo un ripristino, uno alla volta: alcuni chiedono permesso o account. */
-    private val restoreQueue = ArrayDeque<Pair<AppWidgetProviderInfo, WidgetSize>>()
-    private var pendingSize = WidgetSize.MEDIUM
+    private val restoreQueue = ArrayDeque<Pair<AppWidgetProviderInfo, Cells?>>()
+    private var pendingCells: Cells? = null
 
     private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -118,7 +118,8 @@ class MainActivity : ComponentActivity() {
                 openPicker = model::openWidgetPicker,
                 add = ::addWidget,
                 remove = { discard(it.id) },
-                resize = model::resizeWidget,
+                move = model::moveWidget,
+                info = widgetManager::getAppWidgetInfo,
                 reconfigure = { startConfigure(it.id, reconfigure = true) },
                 view = { widget ->
                     widgetManager.getAppWidgetInfo(widget.id)?.let { info ->
@@ -211,8 +212,8 @@ class MainActivity : ComponentActivity() {
         config.widgets.forEach { saved ->
             if (!present.remove(saved.provider)) {
                 val info = installed[saved.provider] ?: return@forEach
-                val size = WidgetSize.entries.find { it.name == saved.size } ?: WidgetSize.MEDIUM
-                restoreQueue.addLast(info to size)
+                // In una Home che ha già dei widget i posti salvati potrebbero essere occupati.
+                restoreQueue.addLast(info to saved.cells.takeIf { model.widgets.isEmpty() })
             }
         }
         nextRestore()
@@ -220,8 +221,8 @@ class MainActivity : ComponentActivity() {
 
     private fun nextRestore() {
         if (pendingWidget != AppWidgetManager.INVALID_APPWIDGET_ID) return
-        val (info, size) = restoreQueue.removeFirstOrNull() ?: return
-        addWidget(info, size)
+        val (info, cells) = restoreQueue.removeFirstOrNull() ?: return
+        addWidget(info, cells)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -229,13 +230,13 @@ class MainActivity : ComponentActivity() {
         outState.putInt(PENDING_WIDGET, pendingWidget)
     }
 
-    private fun addWidget(choice: WidgetChoice) = addWidget(choice.info, WidgetSize.MEDIUM)
+    private fun addWidget(choice: WidgetChoice) = addWidget(choice.info, null)
 
-    private fun addWidget(info: AppWidgetProviderInfo, size: WidgetSize) {
+    private fun addWidget(info: AppWidgetProviderInfo, cells: Cells?) {
         model.closePanels()
         val id = widgetHost.allocateAppWidgetId()
         pendingWidget = id
-        pendingSize = size
+        pendingCells = cells
         if (widgetManager.bindAppWidgetIdIfAllowed(id, info.profile, info.provider, null)) {
             configureOrPlace(id)
         } else {
@@ -290,7 +291,7 @@ class MainActivity : ComponentActivity() {
 
     private fun place(id: Int) {
         pendingWidget = AppWidgetManager.INVALID_APPWIDGET_ID
-        model.placeWidget(id, pendingSize)
+        model.placeWidget(id, pendingCells)
         nextRestore()
     }
 

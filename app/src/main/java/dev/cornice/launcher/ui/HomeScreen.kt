@@ -128,7 +128,10 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                     state.widgetColors,
                     actions.widgets,
                     onBounds = { id, bounds -> if (bounds == null) widgetBounds.remove(id) else widgetBounds[id] = bounds },
-                    modifier = Modifier.align(Alignment.TopStart).padding(end = if (roomy) 260.dp else 0.dp),
+                    // Tutta l'area tranne la colonna dello studio e la striscia del dock.
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 20.dp, top = 20.dp, end = if (roomy) 260.dp else 20.dp, bottom = 104.dp),
                 )
 
                 AnimatedVisibility(
