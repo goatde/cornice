@@ -52,6 +52,19 @@ still handles the recent apps screen. To go back to it: Settings > Apps > Defaul
 - Settings stay on the device: Android backup is turned off. The configuration file is written
   only to the tablet's Documents folder.
 
+## AI disclosure
+
+Cornice is built with strong assistance from AI. The code is written by
+[Claude Code](https://claude.com/claude-code) running Claude Opus 5.5; the ideas, the design
+choices, the testing and the debugging are led by a human.
+
+Each build is installed with `adb` on a real tablet running One UI 6.1 as the work goes on. While a
+human tries it out, Claude monitors the system log, watching for crashes and collecting data from
+those tests, and it runs automated tests of its own. Alongside the tablet, Claude uses an emulator
+on the computer to cover stock Android.
+
+If you are not happy with AI-written code, this project is not for you.
+
 ## License
 
 Copyright (C) 2026 goatde. Cornice is free software under the [GNU General Public License v3.0](LICENSE)
