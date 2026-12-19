@@ -6,6 +6,9 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.VerticalPager
@@ -132,14 +135,35 @@ fun PanelScreen(
             val big = minOf(maxWidth, maxHeight) * if (landscape) 0.72f else 0.8f
             val small = if (landscape) minOf(maxHeight * 0.6f, maxWidth * 0.36f) else minOf(maxWidth * 0.6f, maxHeight * 0.36f)
             val clock = lerp(big, small, progress)
-            // Lo spazio dell'orologio passa da poco più di metà schermo a metà esatta.
-            val share = 0.56f - 0.06f * progress
+            // Lo spazio dell'orologio passa da tutto lo schermo a metà.
+            val share = 1f - 0.5f * progress
+            val details: @Composable (Modifier) -> Unit = { mod ->
+                Box(mod) { Details(state, onEnableSensor, onScreensaver, hint = true) }
+            }
 
-            // L'orologio resta sotto le pagine e non scorre con loro.
-            Box(
-                if (landscape) Modifier.fillMaxHeight().fillMaxWidth(share) else Modifier.fillMaxWidth().fillMaxHeight(share),
-                contentAlignment = Alignment.Center,
-            ) { ClockFace(state.now, clock) }
+            // L'orologio resta sotto le pagine e non scorre con loro. Accanto ha una copia invisibile
+            // dei dettagli, che si stringe a zero: così parte dallo stesso posto della prima pagina
+            // e arriva al centro della sua metà senza scatti.
+            val ghost = Modifier.squeeze(1f - progress, landscape).alpha(0f).clearAndSetSemantics { }
+            if (landscape) {
+                Row(
+                    Modifier.fillMaxHeight().fillMaxWidth(share).padding(48.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ClockFace(state.now, clock)
+                    details(ghost)
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxWidth().fillMaxHeight(share).padding(48.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    ClockFace(state.now, clock)
+                    details(ghost)
+                }
+            }
 
             VerticalPager(
                 state = pager,
@@ -156,11 +180,24 @@ fun PanelScreen(
                 }
                 Box(Modifier.fillMaxSize(), contentAlignment = if (landscape) Alignment.CenterEnd else Alignment.BottomCenter) {
                     when {
-                        page == 0 -> {
-                            val rest = if (landscape) Modifier.fillMaxHeight().fillMaxWidth(1f - share)
-                            else Modifier.fillMaxWidth().fillMaxHeight(1f - share)
-                            Box(rest.alpha(1f - progress).padding(24.dp), contentAlignment = if (landscape) Alignment.CenterStart else Alignment.TopCenter) {
-                                Details(state, onEnableSensor, onScreensaver, hint = true)
+                        // La prima pagina è il pannello di sempre: al posto dell'orologio uno spazio vuoto.
+                        page == 0 -> if (landscape) {
+                            Row(
+                                Modifier.fillMaxSize().padding(48.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Spacer(Modifier.size(big))
+                                details(Modifier.alpha(1f - progress))
+                            }
+                        } else {
+                            Column(
+                                Modifier.fillMaxSize().padding(48.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceEvenly,
+                            ) {
+                                Spacer(Modifier.size(big))
+                                details(Modifier.alpha(1f - progress))
                             }
                         }
                         page <= widgets.list.size ->
@@ -204,6 +241,14 @@ fun PanelScreen(
             }
         }
     }
+}
+
+/** Restringe un elemento lungo un asse, lasciandolo disegnato com'è. */
+private fun Modifier.squeeze(fraction: Float, horizontal: Boolean) = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val w = if (horizontal) (placeable.width * fraction).toInt() else placeable.width
+    val h = if (horizontal) placeable.height else (placeable.height * fraction).toInt()
+    layout(w, h) { placeable.place(0, 0) }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
