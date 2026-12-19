@@ -29,6 +29,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.pointerInput
 import dev.cornice.launcher.widgets.PlacedWidget
+import dev.cornice.launcher.widgets.TIMER_WIDGET
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -57,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.cornice.launcher.R
 import dev.cornice.launcher.focus.FocusState
+import dev.cornice.launcher.focus.Phase
 import dev.cornice.launcher.focus.formatMinutes
 
 /**
@@ -73,6 +81,9 @@ class PanelWidgets(
     val closePicker: () -> Unit,
     /** Apre lo sblocco di sistema (PIN, impronta) restando nel pannello. */
     val unlock: () -> Unit,
+    val addTimer: () -> Unit,
+    val startTimer: (Phase, Int) -> Unit,
+    val stopTimer: () -> Unit,
 )
 
 data class PanelState(
@@ -80,6 +91,7 @@ data class PanelState(
     val battery: Battery?,
     val focus: FocusState,
     val todayMinutes: Int,
+    val weekMinutes: Int,
     val nextAlarm: Long?,
     val sensorAllowed: Boolean,
     val screensaverOn: Boolean,
@@ -111,7 +123,20 @@ fun PanelScreen(
         known = widgets.list.size
     }
     // 0 sul pannello, 1 da metà del primo widget in poi: guida orologio e dettagli.
-    val progress = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+    val position = pager.currentPage + pager.currentPageOffsetFraction
+    val progress = position.coerceIn(0f, 1f)
+
+    // Con il timer tra i widget, l'orologio diventa il suo anello: [hollow] va da 0 (pieno) a 1
+    // (vuoto, con il bordo che avanza), [centered] da 0 (nella sua metà) a 1 (in mezzo allo schermo).
+    // Sulla prima pagina restano entrambi a 0, e sulle pagine degli altri widget l'anello si fa da parte.
+    val timerPage = widgets.list.indexOfFirst { it.id == TIMER_WIDGET } + 1
+    val morph by animateFloatAsState(
+        if (state.focus.running && timerPage > 0 && widgets.unlocked) 1f else 0f,
+        tween(700),
+        label = "timer",
+    )
+    val hollow = morph * progress
+    val centered = morph * (1f - abs(position - timerPage)).coerceIn(0f, 1f)
 
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         BoxWithConstraints(
@@ -134,9 +159,9 @@ fun PanelScreen(
             val landscape = maxWidth > maxHeight
             val big = minOf(maxWidth, maxHeight) * if (landscape) 0.72f else 0.8f
             val small = if (landscape) minOf(maxHeight * 0.6f, maxWidth * 0.36f) else minOf(maxWidth * 0.6f, maxHeight * 0.36f)
-            val clock = lerp(big, small, progress)
-            // Lo spazio dell'orologio passa da tutto lo schermo a metà.
-            val share = 1f - 0.5f * progress
+            val clock = lerp(lerp(big, small, progress), big, centered)
+            // Lo spazio dell'orologio passa da tutto lo schermo a metà, e torna intero per il timer.
+            val share = 1f - 0.5f * progress * (1f - centered)
             val details: @Composable (Modifier) -> Unit = { mod ->
                 Box(mod) { Details(state, onEnableSensor, onScreensaver, hint = true) }
             }
@@ -148,19 +173,19 @@ fun PanelScreen(
             if (landscape) {
                 Row(
                     Modifier.fillMaxHeight().fillMaxWidth(share).padding(48.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = ClockArrangement(centered),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ClockFace(state.now, clock)
+                    PanelClock(state.now, clock, state.focus, hollow)
                     details(ghost)
                 }
             } else {
                 Column(
                     Modifier.fillMaxWidth().fillMaxHeight(share).padding(48.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceEvenly,
+                    verticalArrangement = ClockArrangement(centered),
                 ) {
-                    ClockFace(state.now, clock)
+                    PanelClock(state.now, clock, state.focus, hollow)
                     details(ghost)
                 }
             }
@@ -200,6 +225,10 @@ fun PanelScreen(
                                 details(Modifier.alpha(1f - progress))
                             }
                         }
+                        page == timerPage -> TimerPage(
+                            state, morph, big, widgets.startTimer, widgets.stopTimer, widgets.actions,
+                            widgets.list[page - 1], half,
+                        )
                         page <= widgets.list.size ->
                             WidgetPage(widgets.list[page - 1], widgets.colors, widgets.actions, half)
                         else -> AddWidgetPage(widgets.actions.openPicker, half)
@@ -229,6 +258,7 @@ fun PanelScreen(
                         .fillMaxWidth()
                         .fillMaxHeight(0.82f)
                         .pointerInput(Unit) { detectTapGestures { } },
+                    onAddTimer = widgets.addTimer.takeIf { timerPage == 0 },
                 )
             }
 
@@ -243,12 +273,39 @@ fun PanelScreen(
     }
 }
 
+/**
+ * L'orologio e i dettagli: a 0 sono distribuiti come con SpaceEvenly, a 1 l'orologio sta esattamente
+ * in mezzo. SpaceEvenly da solo conterebbe anche lo spazio dei dettagli ristretti a zero.
+ */
+private class ClockArrangement(private val centered: Float) : Arrangement.HorizontalOrVertical {
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        val gap = (totalSize - sizes.sum()) / 3f
+        var position = gap * (1f + centered / 2f)
+        sizes.forEachIndexed { i, size ->
+            outPositions[i] = position.roundToInt()
+            position += size + gap
+        }
+    }
+
+    override fun Density.arrange(
+        totalSize: Int,
+        sizes: IntArray,
+        layoutDirection: LayoutDirection,
+        outPositions: IntArray,
+    ) = arrange(totalSize, sizes, outPositions)
+}
+
 /** Restringe un elemento lungo un asse, lasciandolo disegnato com'è. */
 private fun Modifier.squeeze(fraction: Float, horizontal: Boolean) = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     val w = if (horizontal) (placeable.width * fraction).toInt() else placeable.width
     val h = if (horizontal) placeable.height else (placeable.height * fraction).toInt()
     layout(w, h) { placeable.place(0, 0) }
+}
+
+@Composable
+private fun PanelClock(now: Long, diameter: Dp, focus: FocusState, hollow: Float) {
+    if (hollow == 0f) ClockFace(now, diameter) else TimerRing(now, diameter, focus, hollow)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

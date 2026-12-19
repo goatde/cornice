@@ -45,6 +45,9 @@ object FocusTimer {
     private val _todayMinutes = MutableStateFlow(0)
     val todayMinutes: StateFlow<Int> = _todayMinutes.asStateFlow()
 
+    private val _weekMinutes = MutableStateFlow(0)
+    val weekMinutes: StateFlow<Int> = _weekMinutes.asStateFlow()
+
     fun restore(context: Context, now: Long = System.currentTimeMillis()) {
         val p = prefs(context)
         val saved = FocusState(
@@ -82,22 +85,34 @@ object FocusTimer {
     fun close(context: Context, now: Long = System.currentTimeMillis()): Phase {
         val ended = _state.value
         val minutes = ended.studiedMinutes(now)
-        if (minutes > 0) {
-            val p = prefs(context)
-            val today = LocalDate.now().toString()
-            val before = if (p.getString("day", null) == today) p.getInt("minutes", 0) else 0
-            p.edit { putString("day", today).putInt("minutes", before + minutes) }
-        }
+        // Il giorno è quello in cui la sessione è finita, anche se la si chiude il giorno dopo.
+        if (minutes > 0) saveLog(context, log(context).add(dayOf(minOf(now, ended.endsAt)), minutes))
         refreshToday(context)
         save(context, FocusState(phase = ended.phase))
         return ended.phase
     }
 
     fun refreshToday(context: Context) {
-        val p = prefs(context)
-        _todayMinutes.value =
-            if (p.getString("day", null) == LocalDate.now().toString()) p.getInt("minutes", 0) else 0
+        val log = log(context)
+        val today = LocalDate.now()
+        _todayMinutes.value = log.on(today)
+        _weekMinutes.value = log.week(today)
     }
+
+    /** Tutti i giorni studiati. Fino alla 0.4 si teneva solo l'ultimo, in "day" e "minutes". */
+    fun log(context: Context): StudyLog {
+        val p = prefs(context)
+        p.getString("log", null)?.let { return StudyLog.parse(it) }
+        return StudyLog.of(listOf(p.getString("day", null).orEmpty() to p.getInt("minutes", 0)))
+    }
+
+    /** Riporta i giorni di un file di configurazione, senza togliere quelli già presenti. */
+    fun restoreLog(context: Context, saved: StudyLog) {
+        saveLog(context, log(context).merge(saved))
+        refreshToday(context)
+    }
+
+    private fun saveLog(context: Context, log: StudyLog) = prefs(context).edit { putString("log", log.format()) }
 
     private fun save(context: Context, state: FocusState) {
         _state.value = state

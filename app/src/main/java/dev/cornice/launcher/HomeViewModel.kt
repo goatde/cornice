@@ -12,6 +12,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.cornice.launcher.apps.AppEntry
 import dev.cornice.launcher.apps.AppRepository
+import dev.cornice.launcher.focus.FocusTimer
 import dev.cornice.launcher.ui.WallpaperState
 import dev.cornice.launcher.wallpaper.Wallpaper
 import dev.cornice.launcher.wallpaper.WallpaperPalette
@@ -87,6 +88,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             panelWidgets = panelWidgets,
             themedIcons = repository.themedIcons,
             seeds = WallpaperPalette.seeds.value,
+            study = FocusTimer.log(getApplication()),
         )
         viewModelScope.launch { ConfigFile.save(getApplication(), config) }
     }
@@ -96,6 +98,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         dockKeys = config.dock.distinct().take(DOCK_LIMIT)
         repository.saveDock(dockKeys)
         useThemedIcons(config.themedIcons)
+        FocusTimer.restoreLog(getApplication(), config.study)
         config.seeds?.let { seeds ->
             viewModelScope.launch {
                 val id = wallpaperManager.getWallpaperId(WallpaperManager.FLAG_SYSTEM)

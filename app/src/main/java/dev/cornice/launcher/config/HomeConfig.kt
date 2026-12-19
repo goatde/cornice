@@ -8,6 +8,7 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
+import dev.cornice.launcher.focus.StudyLog
 import dev.cornice.launcher.wallpaper.Seeds
 import dev.cornice.launcher.widgets.Cells
 import dev.cornice.launcher.widgets.formatCells
@@ -32,6 +33,8 @@ data class HomeConfig(
     val panelWidgets: List<SavedWidget> = emptyList(),
     val themedIcons: Boolean,
     val seeds: Seeds?,
+    /** I minuti di studio, giorno per giorno. */
+    val study: StudyLog = StudyLog(),
 ) {
     fun toJson(): String = JSONObject()
         .put("format", FORMAT)
@@ -40,6 +43,7 @@ data class HomeConfig(
         .put("panelWidgets", widgetsJson(panelWidgets))
         .put("themedIcons", themedIcons)
         .apply { seeds?.let { put("palette", JSONObject().put("accent", it.accent).put("base", it.base)) } }
+        .put("study", JSONObject().apply { study.days.toSortedMap().forEach { (day, minutes) -> put(day.toString(), minutes) } })
         .toString(2)
 
     companion object {
@@ -59,6 +63,10 @@ data class HomeConfig(
             SavedWidget(item.getString("provider"), parseCells(item.optString("cells")))
         }
 
+        /** Assente nei primi file. */
+        private fun parseStudy(json: JSONObject?): StudyLog =
+            StudyLog.of(json?.keys()?.asSequence()?.map { it to json.optInt(it) }?.toList().orEmpty())
+
         /** null se il file non è una configurazione di Cornice o viene da un formato più nuovo. */
         fun fromJson(text: String): HomeConfig? = try {
             val json = JSONObject(text)
@@ -73,6 +81,7 @@ data class HomeConfig(
                     panelWidgets = parseWidgets(json.optJSONArray("panelWidgets")),
                     themedIcons = json.optBoolean("themedIcons", true),
                     seeds = json.optJSONObject("palette")?.let { Seeds(it.getInt("accent"), it.getInt("base")) },
+                    study = parseStudy(json.optJSONObject("study")),
                 )
             }
         } catch (_: org.json.JSONException) {
@@ -106,7 +115,7 @@ object ConfigFile {
         // Appena installata la Home è vuota: scriverla ora creerebbe un secondo file accanto a
         // quello da ripristinare, che dopo una reinstallazione Cornice non vede.
         if (config.dock.isEmpty() && config.widgets.isEmpty() && config.panelWidgets.isEmpty() &&
-            !prefs.contains("last")
+            config.study.days.isEmpty() && !prefs.contains("last")
         ) return@withContext
         try {
             val resolver = context.contentResolver

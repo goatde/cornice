@@ -93,7 +93,7 @@ class WidgetController(
 
     /** Toglie i widget di app disinstallate e gli id rimasti a metà di un'aggiunta annullata. */
     fun cleanUp() {
-        widgets.filter { manager.getAppWidgetInfo(it.id) == null }.forEach { discard(it.id) }
+        widgets.filter { it.id != TIMER_WIDGET && manager.getAppWidgetInfo(it.id) == null }.forEach { discard(it.id) }
         val placed = widgets.map { it.id }.toSet()
         host.appWidgetIds.filter { it !in placed && it != pending }.forEach(host::deleteAppWidgetId)
     }
@@ -123,7 +123,17 @@ class WidgetController(
 
     /** I widget per il file di configurazione, letti dal disco: un'altra Activity può averli cambiati. */
     fun saved(): List<SavedWidget> = store.load().mapNotNull { widget ->
-        manager.getAppWidgetInfo(widget.id)?.provider?.flattenToString()?.let { SavedWidget(it, widget.cells) }
+        providerOf(widget)?.let { SavedWidget(it, widget.cells) }
+    }
+
+    private fun providerOf(widget: PlacedWidget): String? =
+        if (widget.id == TIMER_WIDGET) TIMER_PROVIDER
+        else manager.getAppWidgetInfo(widget.id)?.provider?.flattenToString()
+
+    /** Il timer di studio non chiede permessi né configurazione. */
+    fun addTimer() {
+        closePicker()
+        if (widgets.none { it.id == TIMER_WIDGET }) save(widgets + PlacedWidget(TIMER_WIDGET, null))
     }
 
     /** Ricrea i widget di un file; quelli già presenti non si duplicano, quelli di app mancanti si saltano. */
@@ -131,12 +141,14 @@ class WidgetController(
         widgets = store.load()
         val installed = manager.getInstalledProvidersForProfile(Process.myUserHandle())
             .associateBy { it.provider.flattenToString() }
-        val present = widgets.mapNotNull { manager.getAppWidgetInfo(it.id)?.provider?.flattenToString() }
+        val present = widgets.mapNotNull(::providerOf)
             .toMutableList()
         val empty = widgets.isEmpty()
         queue.clear()
         saved.forEach { item ->
-            if (!present.remove(item.provider)) {
+            if (item.provider == TIMER_PROVIDER) {
+                addTimer()
+            } else if (!present.remove(item.provider)) {
                 val info = installed[item.provider] ?: return@forEach
                 // Se ci sono già dei widget, i posti salvati potrebbero essere occupati.
                 queue.addLast(info to item.cells.takeIf { empty })
@@ -235,7 +247,7 @@ class WidgetController(
         val wasPending = id == pending
         if (wasPending) pending = AppWidgetManager.INVALID_APPWIDGET_ID
         save(widgets.filterNot { it.id == id })
-        host.deleteAppWidgetId(id)
+        if (id != TIMER_WIDGET) host.deleteAppWidgetId(id)
         // Un widget annullato durante il ripristino non ferma gli altri.
         if (wasPending) next()
     }

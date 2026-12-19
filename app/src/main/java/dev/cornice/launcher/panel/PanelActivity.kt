@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.cornice.launcher.focus.FocusTimer
+import dev.cornice.launcher.focus.Phase
 import dev.cornice.launcher.ui.CorniceTheme
 import dev.cornice.launcher.ui.PanelScreen
 import dev.cornice.launcher.ui.PanelState
@@ -63,6 +64,16 @@ class PanelActivity : ComponentActivity() {
         if (granted) PresenceService.start(this)
     }
 
+    private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private fun startTimer(phase: Phase, minutes: Int) {
+        // Senza, la fine della sessione passerebbe in silenzio.
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        FocusTimer.start(this, phase, minutes)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -86,6 +97,7 @@ class PanelActivity : ComponentActivity() {
             val battery by rememberBattery()
             val focus by FocusTimer.state.collectAsStateWithLifecycle()
             val today by FocusTimer.todayMinutes.collectAsStateWithLifecycle()
+            val week by FocusTimer.weekMinutes.collectAsStateWithLifecycle()
             val alarms = remember { getSystemService(AlarmManager::class.java) }
             val seeds by WallpaperPalette.seeds.collectAsStateWithLifecycle()
 
@@ -96,6 +108,7 @@ class PanelActivity : ComponentActivity() {
                         battery = battery,
                         focus = focus,
                         todayMinutes = today,
+                        weekMinutes = week,
                         nextAlarm = remember(now) { alarms.nextAlarmClock?.triggerTime },
                         sensorAllowed = sensorAllowed,
                         screensaverOn = screensaverOn,
@@ -112,6 +125,9 @@ class PanelActivity : ComponentActivity() {
                         actions = widgets.actions,
                         closePicker = widgets::closePicker,
                         unlock = ::unlock,
+                        addTimer = widgets::addTimer,
+                        startTimer = ::startTimer,
+                        stopTimer = { FocusTimer.stop(this) },
                     ),
                 )
             }
@@ -155,6 +171,7 @@ class PanelActivity : ComponentActivity() {
         super.onResume()
         sensorAllowed = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         screensaverOn = isScreensaverOn()
+        FocusTimer.refreshToday(this)
         refreshLock()
         if (sensorAllowed) PresenceService.start(this)
     }

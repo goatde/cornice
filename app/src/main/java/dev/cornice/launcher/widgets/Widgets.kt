@@ -40,6 +40,15 @@ data class Cells(val col: Int, val row: Int, val cols: Int, val rows: Int) {
 data class PlacedWidget(val id: Int, val cells: Cells?)
 
 /**
+ * Il timer di studio tra i widget del pannello. Lo disegna Cornice, quindi non passa dall'host di
+ * Android: al posto dell'id che questo assegna ne ha uno fisso.
+ */
+const val TIMER_WIDGET = Int.MIN_VALUE
+
+/** Il suo nome nel file di configurazione, al posto del fornitore. */
+const val TIMER_PROVIDER = "cornice:timer"
+
+/**
  * La griglia invisibile su cui stanno i widget: celle di circa [TARGET] dp che riempiono l'area,
  * con [GAP] dp tra l'una e l'altra.
  */

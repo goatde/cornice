@@ -27,7 +27,8 @@ on the Android 16 emulator.
 
 ### Dashboard
 
-- **Clock and widgets**: a full-screen panel you scroll like a feed, with one widget per page.
+- **Clock and widgets**: a full-screen panel you scroll like a feed, with one widget per page. During
+  a study session the clock becomes a ring that fills up.
 - **Knows when you are there**: the front camera lets the screen turn off when nobody is around.
   While charging, it turns it back on when you return.
 

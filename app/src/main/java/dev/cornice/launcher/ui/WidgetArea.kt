@@ -347,6 +347,8 @@ fun WidgetPicker(
     colors: SparseIntArray?,
     actions: WidgetActions,
     modifier: Modifier = Modifier,
+    /** Aggiunge il timer di studio; null dove non si può, o se c'è già. */
+    onAddTimer: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = modifier,
@@ -367,6 +369,7 @@ fun WidgetPicker(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (onAddTimer != null) item(key = "timer") { TimerTile(onAddTimer) }
                 items(choices, key = { it.info.provider.flattenToString() }) { choice ->
                     ChoiceTile(choice, colors, actions)
                 }
@@ -375,9 +378,19 @@ fun WidgetPicker(
     }
 }
 
+@Composable
+private fun TimerTile(onAdd: () -> Unit) = Tile("Cornice", "Timer di studio", onAdd) { _, _ -> TimerPreview() }
+
+@Composable
+private fun ChoiceTile(choice: WidgetChoice, colors: SparseIntArray?, actions: WidgetActions) =
+    Tile(choice.app, choice.label, onAdd = { actions.add(choice) }) { width, height ->
+        if (choice.info.previewLayout != 0) LivePreview(choice.info, colors, width, height)
+        else ImagePreview(choice, actions)
+    }
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChoiceTile(choice: WidgetChoice, colors: SparseIntArray?, actions: WidgetActions) {
+private fun Tile(app: String, label: String, onAdd: () -> Unit, preview: @Composable (Dp, Dp) -> Unit) {
     Box(
         Modifier
             .clip(RoundedCornerShape(20.dp))
@@ -392,15 +405,11 @@ private fun ChoiceTile(choice: WidgetChoice, colors: SparseIntArray?, actions: W
                 Modifier.fillMaxWidth().height(PREVIEW_HEIGHT).clipToBounds(),
                 contentAlignment = Alignment.Center,
             ) {
-                if (choice.info.previewLayout != 0) {
-                    LivePreview(choice.info, colors, maxWidth, maxHeight)
-                } else {
-                    ImagePreview(choice, actions)
-                }
+                preview(maxWidth, maxHeight)
             }
-            Row { Text(choice.app, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
+            Row { Text(app, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
             Text(
-                choice.label,
+                label,
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -408,7 +417,7 @@ private fun ChoiceTile(choice: WidgetChoice, colors: SparseIntArray?, actions: W
             )
         }
         // Sopra l'anteprima: i tocchi aggiungono il widget invece di arrivare ai suoi pulsanti.
-        Box(Modifier.matchParentSize().combinedClickable(onClickLabel = "Aggiungi") { actions.add(choice) })
+        Box(Modifier.matchParentSize().combinedClickable(onClickLabel = "Aggiungi") { onAdd() })
     }
 }
 
