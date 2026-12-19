@@ -27,7 +27,7 @@ on the Android 16 emulator.
 
 ### Dashboard
 
-- **Clock**: a full-screen panel with the time and the battery.
+- **Clock and widgets**: a full-screen panel with the time, the battery and one widget per page.
 - **Knows when you are there**: the front camera lets the screen turn off when nobody is around.
   While charging, it turns it back on when you return.
 

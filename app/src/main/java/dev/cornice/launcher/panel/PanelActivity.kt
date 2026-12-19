@@ -2,6 +2,10 @@ package dev.cornice.launcher.panel
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -28,6 +32,10 @@ import dev.cornice.launcher.focus.FocusTimer
 import dev.cornice.launcher.ui.CorniceTheme
 import dev.cornice.launcher.ui.PanelScreen
 import dev.cornice.launcher.ui.PanelState
+import dev.cornice.launcher.ui.PanelWidgets
+import dev.cornice.launcher.ui.systemColors
+import dev.cornice.launcher.widgets.PANEL_HOST
+import dev.cornice.launcher.widgets.WidgetController
 import dev.cornice.launcher.ui.rememberBattery
 import dev.cornice.launcher.ui.rememberNow
 import dev.cornice.launcher.wallpaper.WallpaperPalette
@@ -40,6 +48,14 @@ import kotlinx.coroutines.launch
 class PanelActivity : ComponentActivity() {
 
     private var sensorAllowed by mutableStateOf(false)
+    private var unlocked by mutableStateOf(false)
+    private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
+    private val widgets by lazy { WidgetController(this, PANEL_HOST, "panel_widgets", requestBase = 300) }
+
+    /** Lo sblocco fatto mentre il pannello è in vista: i widget compaiono senza uscire. */
+    private val onUnlocked = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = refreshLock()
+    }
     private var screensaverOn by mutableStateOf(false)
 
     private val requestCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -56,6 +72,8 @@ class PanelActivity : ComponentActivity() {
         }
         FocusTimer.restore(this)
         WallpaperPalette.restore(this)
+        widgets.restoreState(savedInstanceState)
+        widgets.cleanUp()
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -69,6 +87,7 @@ class PanelActivity : ComponentActivity() {
             val focus by FocusTimer.state.collectAsStateWithLifecycle()
             val today by FocusTimer.todayMinutes.collectAsStateWithLifecycle()
             val alarms = remember { getSystemService(AlarmManager::class.java) }
+            val seeds by WallpaperPalette.seeds.collectAsStateWithLifecycle()
 
             CorniceTheme(dark = true) {
                 PanelScreen(
@@ -84,9 +103,45 @@ class PanelActivity : ComponentActivity() {
                     onEnableSensor = { requestCamera.launch(Manifest.permission.CAMERA) },
                     onScreensaver = ::openScreensaverSettings,
                     onExit = ::finish,
+                    widgets = PanelWidgets(
+                        list = widgets.widgets,
+                        colors = seeds?.let(::systemColors),
+                        unlocked = unlocked,
+                        pickerOpen = widgets.pickerOpen,
+                        choices = widgets.choices,
+                        actions = widgets.actions,
+                        closePicker = widgets::closePicker,
+                        unlock = ::unlock,
+                    ),
                 )
             }
         }
+    }
+
+    /** Bloccato vuol dire anche il blocco a scorrimento: chi prende il tablet non vede i widget. */
+    private fun refreshLock() {
+        unlocked = !keyguard.isKeyguardLocked
+        if (!unlocked) widgets.closePicker()
+    }
+
+    private fun unlock() {
+        keyguard.requestDismissKeyguard(
+            this,
+            object : KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() = refreshLock()
+            },
+        )
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        widgets.saveState(outState)
+    }
+
+    @Deprecated("Permessi e configurazione dei widget passano ancora da qui")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        widgets.onActivityResult(requestCode, resultCode)
     }
 
     /** Finché c'è qualcuno lo schermo resta acceso, poi torna a valere il timeout di sistema. */
@@ -100,6 +155,7 @@ class PanelActivity : ComponentActivity() {
         super.onResume()
         sensorAllowed = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         screensaverOn = isScreensaverOn()
+        refreshLock()
         if (sensorAllowed) PresenceService.start(this)
     }
 
@@ -121,11 +177,18 @@ class PanelActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         PresenceService.panelVisible = true
+        widgets.start()
+        refreshLock()
+        registerReceiver(onUnlocked, IntentFilter(Intent.ACTION_USER_PRESENT))
     }
 
     override fun onStop() {
         super.onStop()
         PresenceService.panelVisible = false
+        widgets.stop()
+        unregisterReceiver(onUnlocked)
+        // Al ritorno si ricontrolla: nel frattempo lo schermo può essersi spento e bloccato.
+        unlocked = false
         // A schermo spento il servizio resta: decide lui se continuare. Se sei uscito, basta.
         if (isFinishing || getSystemService(PowerManager::class.java).isInteractive) PresenceService.stop(this)
     }

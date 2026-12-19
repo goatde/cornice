@@ -28,21 +28,16 @@ data class SavedWidget(val provider: String, val cells: Cells?)
 data class HomeConfig(
     val dock: List<String>,
     val widgets: List<SavedWidget>,
+    /** I widget del pannello, che hanno una griglia tutta loro. */
+    val panelWidgets: List<SavedWidget> = emptyList(),
     val themedIcons: Boolean,
     val seeds: Seeds?,
 ) {
     fun toJson(): String = JSONObject()
         .put("format", FORMAT)
         .put("dock", JSONArray(dock))
-        .put(
-            "widgets",
-            JSONArray(
-                widgets.map { widget ->
-                    JSONObject().put("provider", widget.provider)
-                        .apply { widget.cells?.let { put("cells", formatCells(it)) } }
-                },
-            ),
-        )
+        .put("widgets", widgetsJson(widgets))
+        .put("panelWidgets", widgetsJson(panelWidgets))
         .put("themedIcons", themedIcons)
         .apply { seeds?.let { put("palette", JSONObject().put("accent", it.accent).put("base", it.base)) } }
         .toString(2)
@@ -51,6 +46,19 @@ data class HomeConfig(
         /** Sale solo se un file vecchio non si può più leggere: è il segnale di una versione MAJOR. */
         const val FORMAT = 1
 
+        private fun widgetsJson(widgets: List<SavedWidget>) = JSONArray(
+            widgets.map { widget ->
+                JSONObject().put("provider", widget.provider)
+                    .apply { widget.cells?.let { put("cells", formatCells(it)) } }
+            },
+        )
+
+        /** I primi file avevano "size" al posto di "cells": quei widget vanno nel primo posto libero. */
+        private fun parseWidgets(array: JSONArray?): List<SavedWidget> = List(array?.length() ?: 0) {
+            val item = array!!.getJSONObject(it)
+            SavedWidget(item.getString("provider"), parseCells(item.optString("cells")))
+        }
+
         /** null se il file non è una configurazione di Cornice o viene da un formato più nuovo. */
         fun fromJson(text: String): HomeConfig? = try {
             val json = JSONObject(text)
@@ -58,15 +66,11 @@ data class HomeConfig(
                 null
             } else {
                 val dock = json.optJSONArray("dock") ?: JSONArray()
-                val widgets = json.optJSONArray("widgets") ?: JSONArray()
                 HomeConfig(
                     dock = List(dock.length()) { dock.getString(it) },
-                    widgets = List(widgets.length()) {
-                        val item = widgets.getJSONObject(it)
-                        // I primi file avevano "size" al posto di "cells": quei widget
-                        // tornano nel primo posto libero.
-                        SavedWidget(item.getString("provider"), parseCells(item.optString("cells")))
-                    },
+                    widgets = parseWidgets(json.optJSONArray("widgets")),
+                    // Assente nei primi file.
+                    panelWidgets = parseWidgets(json.optJSONArray("panelWidgets")),
                     themedIcons = json.optBoolean("themedIcons", true),
                     seeds = json.optJSONObject("palette")?.let { Seeds(it.getInt("accent"), it.getInt("base")) },
                 )
@@ -101,7 +105,9 @@ object ConfigFile {
         if (text == prefs.getString("last", null)) return@withContext
         // Appena installata la Home è vuota: scriverla ora creerebbe un secondo file accanto a
         // quello da ripristinare, che dopo una reinstallazione Cornice non vede.
-        if (config.dock.isEmpty() && config.widgets.isEmpty() && !prefs.contains("last")) return@withContext
+        if (config.dock.isEmpty() && config.widgets.isEmpty() && config.panelWidgets.isEmpty() &&
+            !prefs.contains("last")
+        ) return@withContext
         try {
             val resolver = context.contentResolver
             // Dopo un ripristino si scrive nel file scelto, invece di crearne un altro.

@@ -5,9 +5,6 @@ import android.app.WallpaperManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.os.Process
-import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProviderInfo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,13 +19,9 @@ import dev.cornice.launcher.wallpaper.WallpaperRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
-import dev.cornice.launcher.ui.WidgetChoice
 import dev.cornice.launcher.config.ConfigFile
 import dev.cornice.launcher.config.HomeConfig
 import dev.cornice.launcher.config.SavedWidget
-import dev.cornice.launcher.widgets.PlacedWidget
-import dev.cornice.launcher.widgets.Cells
-import dev.cornice.launcher.widgets.WidgetStore
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -50,14 +43,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     var dockKeys by mutableStateOf(repository.loadDock())
         private set
     var drawerOpen by mutableStateOf(false)
-    private val widgetStore = WidgetStore(application)
-    var widgets by mutableStateOf(widgetStore.load())
-        private set
-    var widgetPickerOpen by mutableStateOf(false)
-        private set
-    /** null mentre si caricano. */
-    var widgetChoices by mutableStateOf<List<WidgetChoice>?>(null)
-        private set
     var query by mutableStateOf("")
     var wallpapers by mutableStateOf(
         WallpaperState(
@@ -90,56 +75,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closePanels() {
         drawerOpen = false
-        widgetPickerOpen = false
         query = ""
         wallpapers = wallpapers.copy(open = false, failed = false, configMessage = null)
     }
 
-    fun openWidgetPicker() {
-        closePanels()
-        widgetPickerOpen = true
-        viewModelScope.launch {
-            widgetChoices = withContext(Dispatchers.IO) { loadWidgetChoices() }
-        }
-    }
-
-    private fun loadWidgetChoices(): List<WidgetChoice> {
-        val context = getApplication<Application>()
-        val pm = context.packageManager
-        return AppWidgetManager.getInstance(context).getInstalledProvidersForProfile(Process.myUserHandle())
-            .filter { it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0 }
-            .map { info ->
-                val app = runCatching {
-                    pm.getApplicationLabel(pm.getApplicationInfo(info.provider.packageName, 0)).toString()
-                }.getOrDefault(info.provider.packageName)
-                WidgetChoice(info, info.loadLabel(pm), app)
-            }
-            .sortedWith(compareBy({ it.app.lowercase() }, { it.label.lowercase() }))
-    }
-
-    /** [cells] null: il primo posto libero lo sceglie la Home, che conosce la griglia. */
-    fun placeWidget(id: Int, cells: Cells? = null) {
-        if (widgets.any { it.id == id }) return
-        widgets = widgets + PlacedWidget(id, cells)
-        widgetStore.save(widgets)
-    }
-
-    /** Toglie dalla Home; liberare l'id presso il sistema tocca all'Activity che ha l'host. */
-    fun forgetWidget(id: Int) {
-        widgets = widgets.filterNot { it.id == id }
-        widgetStore.save(widgets)
-    }
-
-    fun moveWidget(id: Int, cells: Cells) {
-        widgets = widgets.map { if (it.id == id) it.copy(cells = cells) else it }
-        widgetStore.save(widgets)
-    }
-
-    /** Scrive la Home nel file di configurazione; [provider] dà l'app di ogni widget dal suo id. */
-    fun saveConfig(provider: (Int) -> String?) {
+    /** Scrive la Home nel file di configurazione, con i widget di Home e pannello. */
+    fun saveConfig(widgets: List<SavedWidget>, panelWidgets: List<SavedWidget>) {
         val config = HomeConfig(
             dock = dockKeys,
-            widgets = widgets.mapNotNull { widget -> provider(widget.id)?.let { SavedWidget(it, widget.cells) } },
+            widgets = widgets,
+            panelWidgets = panelWidgets,
             themedIcons = repository.themedIcons,
             seeds = WallpaperPalette.seeds.value,
         )

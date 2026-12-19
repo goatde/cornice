@@ -113,8 +113,8 @@ data class WidgetGrid(val columns: Int, val rows: Int, val cellWidth: Float, val
 data class SpanLimits(val defaultCols: Int, val defaultRows: Int, val cols: IntRange, val rows: IntRange)
 
 /** I widget nella Home, in ordine, con le celle che occupano. */
-class WidgetStore(context: Context) {
-    private val prefs = context.getSharedPreferences("widgets", Context.MODE_PRIVATE)
+class WidgetStore(context: Context, name: String = "widgets") {
+    private val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
 
     /** Formato "id:colonna,riga,larghezza,altezza"; quello vecchio "id:MISURA" torna da sistemare. */
     fun load(): List<PlacedWidget> =
@@ -135,10 +135,8 @@ fun parseCells(text: String): Cells? {
     return Cells(numbers[0], numbers[1], numbers[2], numbers[3])
 }
 
-const val HOST_ID = 1024
-
 /** Crea viste che riconoscono la pressione lunga anche sopra i pulsanti del widget. */
-class CorniceWidgetHost(context: Context) : AppWidgetHost(context, HOST_ID) {
+class CorniceWidgetHost(context: Context, hostId: Int) : AppWidgetHost(context, hostId) {
     override fun onCreateView(context: Context, appWidgetId: Int, appWidget: AppWidgetProviderInfo?): AppWidgetHostView =
         WidgetView(context)
 }
