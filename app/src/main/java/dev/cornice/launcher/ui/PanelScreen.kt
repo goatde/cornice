@@ -2,13 +2,16 @@ package dev.cornice.launcher.ui
 
 import android.util.SparseIntArray
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.unit.lerp
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -18,21 +21,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import dev.cornice.launcher.widgets.PlacedWidget
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -93,99 +90,92 @@ fun PanelScreen(
     onExit: () -> Unit,
     widgets: PanelWidgets,
 ) {
-    val bounds = remember { mutableStateMapOf<Int, Rect>() }
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    val onWidget = { point: Offset -> bounds.values.any { it.contains(point + origin) } }
-    // Aperti solo a tablet sbloccato: bloccandolo si richiudono da soli.
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    var expandAfterUnlock by remember { mutableStateOf(false) }
+    // Come i reel: la prima pagina è il pannello, poi un widget per pagina e in fondo "Aggiungi".
+    // Da bloccato c'è solo la prima pagina, e scorrere chiede lo sblocco di sistema.
+    val widgetPages = if (widgets.unlocked) widgets.list.size + 1 else 0
+    val count by rememberUpdatedState(1 + widgetPages)
+    val pager = rememberPagerState { count }
+    var openAfterUnlock by remember { mutableStateOf(false) }
     LaunchedEffect(widgets.unlocked) {
-        if (!widgets.unlocked) expanded = false
-        else if (expandAfterUnlock) expanded = true
-        expandAfterUnlock = false
+        if (!widgets.unlocked) pager.scrollToPage(0)
+        else if (openAfterUnlock) pager.animateScrollToPage(1)
+        openAfterUnlock = false
     }
-    val open = expanded && widgets.unlocked
-    val progress by animateFloatAsState(if (open) 1f else 0f, tween(450), label = "widgets")
+    // Un widget appena aggiunto si mostra subito, invece di restare su "Aggiungi".
+    var known by remember { mutableIntStateOf(widgets.list.size) }
+    LaunchedEffect(widgets.list.size) {
+        if (widgets.list.size > known && widgets.unlocked) pager.animateScrollToPage(widgets.list.size)
+        known = widgets.list.size
+    }
+    // 0 sul pannello, 1 da metà del primo widget in poi: guida orologio e dettagli.
+    val progress = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
 
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .onGloballyPositioned { origin = it.positionInRoot() }
-                // Giù per i widget, su per tornare all'orologio. I gesti dentro i widget sono loro.
                 .pointerInput(widgets.unlocked) {
-                    var start = Offset.Zero
+                    if (widgets.unlocked) return@pointerInput
                     var done = false
-                    detectVerticalDragGestures(
-                        onDragStart = {
-                            start = it
-                            done = false
-                        },
-                    ) { _, dy ->
-                        if (done || onWidget(start)) return@detectVerticalDragGestures
-                        if (dy > 12f && !expanded) {
+                    detectVerticalDragGestures(onDragStart = { done = false }) { _, dy ->
+                        if (!done && dy < -12f) {
                             done = true
-                            if (widgets.unlocked) expanded = true
-                            else {
-                                expandAfterUnlock = true
-                                widgets.unlock()
-                            }
-                        } else if (dy < -12f && expanded) {
-                            done = true
-                            expanded = false
+                            openAfterUnlock = true
+                            widgets.unlock()
                         }
                     }
                 }
                 .pointerInput(Unit) { detectTapGestures(onTap = { widgets.closePicker() }) },
         ) {
-            val width = maxWidth
-            val height = maxHeight
-            val landscape = width > height
-            val big = minOf(width, height) * if (landscape) 0.72f else 0.8f
-            val small = if (landscape) minOf(height * 0.6f, width * 0.36f) else minOf(width * 0.6f, height * 0.36f)
+            val landscape = maxWidth > maxHeight
+            val big = minOf(maxWidth, maxHeight) * if (landscape) 0.72f else 0.8f
+            val small = if (landscape) minOf(maxHeight * 0.6f, maxWidth * 0.36f) else minOf(maxWidth * 0.6f, maxHeight * 0.36f)
             val clock = lerp(big, small, progress)
-            // La metà dell'orologio passa da tutto lo schermo a metà.
-            val share = 1f - 0.5f * progress
+            // Lo spazio dell'orologio passa da poco più di metà schermo a metà esatta.
+            val share = 0.56f - 0.06f * progress
 
-            val content: @Composable () -> Unit = {
-                ClockFace(state.now, clock)
-                if (progress < 1f) {
-                    Box(Modifier.alpha(1f - progress)) {
-                        Details(state, onEnableSensor, onScreensaver, hint = widgets.list.isNotEmpty() || widgets.unlocked)
+            // L'orologio resta sotto le pagine e non scorre con loro.
+            Box(
+                if (landscape) Modifier.fillMaxHeight().fillMaxWidth(share) else Modifier.fillMaxWidth().fillMaxHeight(share),
+                contentAlignment = Alignment.Center,
+            ) { ClockFace(state.now, clock) }
+
+            VerticalPager(
+                state = pager,
+                modifier = Modifier.fillMaxSize(),
+                userScrollEnabled = widgets.unlocked,
+                // Basta un quarto di pagina per passare alla successiva, come nei reel.
+                flingBehavior = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = 0.25f),
+                key = { if (it in 1..widgets.list.size) widgets.list[it - 1].id else -it - 1 },
+            ) { page ->
+                val half = if (landscape) {
+                    Modifier.fillMaxHeight().fillMaxWidth(0.5f).padding(top = 48.dp, bottom = 48.dp, end = 40.dp)
+                } else {
+                    Modifier.fillMaxWidth().fillMaxHeight(0.5f).padding(start = 32.dp, end = 40.dp, bottom = 32.dp)
+                }
+                Box(Modifier.fillMaxSize(), contentAlignment = if (landscape) Alignment.CenterEnd else Alignment.BottomCenter) {
+                    when {
+                        page == 0 -> {
+                            val rest = if (landscape) Modifier.fillMaxHeight().fillMaxWidth(1f - share)
+                            else Modifier.fillMaxWidth().fillMaxHeight(1f - share)
+                            Box(rest.alpha(1f - progress).padding(24.dp), contentAlignment = if (landscape) Alignment.CenterStart else Alignment.TopCenter) {
+                                Details(state, onEnableSensor, onScreensaver, hint = true)
+                            }
+                        }
+                        page <= widgets.list.size ->
+                            WidgetPage(widgets.list[page - 1], widgets.colors, widgets.actions, half)
+                        else -> AddWidgetPage(widgets.actions.openPicker, half)
                     }
                 }
             }
-            if (landscape) {
-                Row(
-                    Modifier.fillMaxHeight().fillMaxWidth(share).padding(48.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) { content() }
-            } else {
-                Column(
-                    Modifier.fillMaxWidth().fillMaxHeight(share).padding(48.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceEvenly,
-                ) { content() }
-            }
 
-            if (progress > 0f) {
-                val area = if (landscape) {
-                    Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.5f).fillMaxHeight()
-                        .padding(top = 48.dp, bottom = 48.dp, end = 32.dp)
-                } else {
-                    Modifier.align(Alignment.BottomCenter).fillMaxHeight(0.5f).fillMaxWidth()
-                        .padding(start = 32.dp, end = 16.dp, bottom = 32.dp)
-                }
-                PanelWidgetPager(
-                    widgets.list,
-                    widgets.colors,
-                    widgets.actions,
-                    onBounds = { id, rect -> if (rect == null) bounds.remove(id) else bounds[id] = rect },
-                    modifier = area.alpha(progress).graphicsLayer { translationX = (1f - progress) * 120.dp.toPx() },
-                )
-            }
+            PageDots(
+                pages = count,
+                current = pager.currentPage,
+                scrolling = pager.isScrollInProgress,
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp),
+            )
 
             AnimatedVisibility(
                 visible = widgets.pickerOpen && widgets.unlocked,
@@ -279,8 +269,8 @@ private fun Details(
 
         if (hint) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(18.dp), tint = muted)
-                Text("Scorri giù per i widget", style = MaterialTheme.typography.labelLarge, color = muted)
+                Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(18.dp).rotate(180f), tint = muted)
+                Text("Scorri in su per i widget", style = MaterialTheme.typography.labelLarge, color = muted)
             }
         }
 
