@@ -72,6 +72,14 @@ fun AddWidgetPage(onAdd: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+/** A tablet bloccato i widget delle app non si vedono: possono mostrare posta o appuntamenti. */
+@Composable
+fun UnlockPage(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        FilledTonalButton(onClick = onUnlock) { Text("Sblocca per vedere i widget") }
+    }
+}
+
 /** Un widget del pannello, grande quanto lo spazio che gli si dà. */
 @Composable
 fun WidgetPage(

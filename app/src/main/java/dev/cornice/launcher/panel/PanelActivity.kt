@@ -28,6 +28,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import dev.cornice.launcher.config.OptionsStore
 import dev.cornice.launcher.focus.FocusTimer
 import dev.cornice.launcher.focus.Phase
 import dev.cornice.launcher.ui.CorniceTheme
@@ -40,7 +41,10 @@ import dev.cornice.launcher.widgets.WidgetController
 import dev.cornice.launcher.ui.rememberBattery
 import dev.cornice.launcher.ui.rememberNow
 import dev.cornice.launcher.wallpaper.WallpaperPalette
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private const val LOCK_CHECK_MS = 500L
 
 /**
  * Il tablet quando non ci studi. Si vede anche sopra la schermata di blocco, per questo è
@@ -81,6 +85,7 @@ class PanelActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())
         }
+        OptionsStore.restore(this)
         FocusTimer.restore(this)
         WallpaperPalette.restore(this)
         widgets.restoreState(savedInstanceState)
@@ -91,12 +96,23 @@ class PanelActivity : ComponentActivity() {
                 PresenceService.present.collect(::keepScreenOn)
             }
         }
+        // Il blocco può scattare un attimo dopo il ritorno in vista, senza che l'Activity lo sappia:
+        // i widget non devono restare visibili, quindi si ricontrolla finché il pannello si vede.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    refreshLock()
+                    delay(LOCK_CHECK_MS)
+                }
+            }
+        }
 
         setContent {
             val now by rememberNow(60_000)
             val battery by rememberBattery()
             val focus by FocusTimer.state.collectAsStateWithLifecycle()
             val today by FocusTimer.todayMinutes.collectAsStateWithLifecycle()
+            val options by OptionsStore.options.collectAsStateWithLifecycle()
             val week by FocusTimer.weekMinutes.collectAsStateWithLifecycle()
             val alarms = remember { getSystemService(AlarmManager::class.java) }
             val seeds by WallpaperPalette.seeds.collectAsStateWithLifecycle()
@@ -110,8 +126,9 @@ class PanelActivity : ComponentActivity() {
                         todayMinutes = today,
                         weekMinutes = week,
                         nextAlarm = remember(now) { alarms.nextAlarmClock?.triggerTime },
-                        sensorAllowed = sensorAllowed,
-                        screensaverOn = screensaverOn,
+                        // Spento nelle impostazioni, il pannello non lo propone.
+                        sensorAllowed = sensorAllowed || !options.presence,
+                        screensaverOn = screensaverOn && options.presence,
                     ),
                     onEnableSensor = { requestCamera.launch(Manifest.permission.CAMERA) },
                     onScreensaver = ::openScreensaverSettings,
@@ -136,7 +153,7 @@ class PanelActivity : ComponentActivity() {
 
     /** Bloccato vuol dire anche il blocco a scorrimento: chi prende il tablet non vede i widget. */
     private fun refreshLock() {
-        unlocked = !keyguard.isKeyguardLocked
+        unlocked = !keyguard.isKeyguardLocked && !keyguard.isDeviceLocked
         if (!unlocked) widgets.closePicker()
     }
 
@@ -173,7 +190,7 @@ class PanelActivity : ComponentActivity() {
         screensaverOn = isScreensaverOn()
         FocusTimer.refreshToday(this)
         refreshLock()
-        if (sensorAllowed) PresenceService.start(this)
+        if (sensorAllowed && OptionsStore.options.value.presence) PresenceService.start(this)
     }
 
     private fun openScreensaverSettings() {

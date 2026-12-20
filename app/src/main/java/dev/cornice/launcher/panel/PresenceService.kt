@@ -30,7 +30,11 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
+import androidx.core.content.edit
 import dev.cornice.launcher.R
+import dev.cornice.launcher.config.OptionsStore
+import dev.cornice.launcher.ui.show
+import dev.cornice.launcher.ui.toLocalTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,6 +47,10 @@ private const val TAG = "Presence"
 private const val CHANNEL = "presence"
 private const val NOTIFICATION_ID = 2
 private const val FRAME_INTERVAL_MS = 700L
+/** A schermo spento si guarda più di rado, per scaldare e consumare meno. */
+private const val DARK_INTERVAL_MS = 1_200L
+/** Senza fotogrammi per questo tempo, la fotocamera si riapre. */
+private const val STALL_MS = 15_000L
 private const val WAKE_MS = 3_000L
 private const val HIDDEN_GRACE_MS = 5_000L
 
@@ -50,8 +58,8 @@ private const val HIDDEN_GRACE_MS = 5_000L
  * Guarda dalla fotocamera frontale mentre il pannello è aperto. I fotogrammi restano in memoria
  * il tempo dell'analisi e l'app non ha il permesso di rete.
  *
- * In carica continua anche a schermo spento, così può riaccenderlo. A batteria si ferma con lo
- * schermo: si riaccende con il tasto.
+ * In carica continua anche a schermo spento, così può riaccenderlo. A batteria lo fa per i minuti
+ * scelti nelle impostazioni, poi si ferma e lo schermo si riaccende con il tasto.
  */
 class PresenceService : LifecycleService() {
 
@@ -63,20 +71,60 @@ class PresenceService : LifecycleService() {
 
     private val motion = MotionDetector()
     private val tracker = PresenceTracker(startedAt = SystemClock.elapsedRealtime())
-    private var lastFrame = 0L
+    @Volatile private var lastFrame = 0L
     private var running = false
     private val main = Handler(Looper.getMainLooper())
 
     /** Riacceso lo schermo, se il pannello non torna in vista la fotocamera si ferma. */
-    private val leaveIfHidden = Runnable { if (!panelVisible) stopSelf() }
+    private val leaveIfHidden = Runnable { if (!panelVisible) quit("pannello non più in vista") }
+
+    private val batteryLimit = Runnable { if (!power.isInteractive && !isPluggedIn()) quit("tempo a batteria finito") }
+
+    /** Il sistema o un'altra app può togliere la fotocamera senza avvisare: allora si riapre. */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            val now = SystemClock.elapsedRealtime()
+            if (cameraProvider != null && now - lastFrame > STALL_MS) {
+                Log.w(TAG, "Nessun fotogramma: riapro la fotocamera")
+                lastFrame = now
+                cameraProvider?.unbindAll()
+                bindCamera()
+            }
+            main.postDelayed(this, STALL_MS)
+        }
+    }
+
+    private fun quit(reason: String) {
+        noteStop(this, reason)
+        stopSelf()
+    }
+
+    /** Schermo spento: in carica si continua, a batteria solo per il tempo concesso. */
+    private fun watchInTheDark() {
+        main.removeCallbacks(batteryLimit)
+        val minutes = OptionsStore.options.value.batteryMinutes
+        when {
+            isPluggedIn() -> holdCpu()
+            minutes == 0 -> quit("schermo spento a batteria")
+            else -> {
+                holdCpu()
+                main.postDelayed(batteryLimit, minutes * 60_000L)
+            }
+        }
+    }
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> if (isPluggedIn()) holdCpu() else stopSelf()
-                Intent.ACTION_POWER_DISCONNECTED -> if (!power.isInteractive) stopSelf()
+                Intent.ACTION_SCREEN_OFF -> {
+                    // Un'accensione di pochi secondi, per una notifica, non deve fermare il sensore.
+                    main.removeCallbacks(leaveIfHidden)
+                    watchInTheDark()
+                }
+                Intent.ACTION_POWER_DISCONNECTED -> if (!power.isInteractive) watchInTheDark()
                 Intent.ACTION_SCREEN_ON -> {
                     releaseCpu()
+                    main.removeCallbacks(batteryLimit)
                     main.removeCallbacks(leaveIfHidden)
                     main.postDelayed(leaveIfHidden, HIDDEN_GRACE_MS)
                     worker.execute { tracker.onScreenOn(SystemClock.elapsedRealtime()) }
@@ -139,7 +187,9 @@ class PresenceService : LifecycleService() {
             },
         )
         _present.value = true
+        lastFrame = SystemClock.elapsedRealtime()
         bindCamera()
+        main.postDelayed(watchdog, STALL_MS)
     }
 
     private fun bindCamera() {
@@ -165,7 +215,7 @@ class PresenceService : LifecycleService() {
                 provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
             } catch (e: Exception) {
                 Log.w(TAG, "Fotocamera non disponibile: ${e.javaClass.simpleName}")
-                stopSelf()
+                quit("fotocamera non disponibile")
             }
         }, ContextCompat.getMainExecutor(this))
     }
@@ -174,7 +224,7 @@ class PresenceService : LifecycleService() {
     private fun analyze(frame: ImageProxy) {
         val now = SystemClock.elapsedRealtime()
         val image = frame.image
-        if (image == null || now - lastFrame < FRAME_INTERVAL_MS) {
+        if (image == null || now - lastFrame < if (power.isInteractive) FRAME_INTERVAL_MS else DARK_INTERVAL_MS) {
             frame.close()
             return
         }
@@ -219,7 +269,7 @@ class PresenceService : LifecycleService() {
     }
 
     override fun onDestroy() {
-        main.removeCallbacks(leaveIfHidden)
+        main.removeCallbacksAndMessages(null)
         if (!running) {
             faces.close()
             worker.shutdown()
@@ -241,6 +291,21 @@ class PresenceService : LifecycleService() {
         var panelVisible = false
         private val _present = MutableStateFlow(false)
         val present: StateFlow<Boolean> = _present.asStateFlow()
+
+        private fun prefs(context: Context) = context.getSharedPreferences("presence", Context.MODE_PRIVATE)
+
+        /** Resta scritto anche a processo chiuso: si legge nelle impostazioni. */
+        private fun noteStop(context: Context, reason: String) {
+            Log.i(TAG, "Fermo: $reason")
+            prefs(context).edit {
+                putString("stop", reason)
+                putLong("stopAt", System.currentTimeMillis())
+            }
+        }
+
+        fun lastStop(context: Context): String? = prefs(context).getString("stop", null)?.let {
+            "$it, ${prefs(context).getLong("stopAt", 0).toLocalTime().show("d MMM HH:mm")}"
+        }
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, PresenceService::class.java))

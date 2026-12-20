@@ -41,6 +41,7 @@ fun Rail(
     onApps: () -> Unit,
     onWallpapers: () -> Unit,
     onPanel: () -> Unit,
+    onSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val time = now.toLocalTime()
@@ -92,6 +93,13 @@ fun Rail(
                 Icon(
                     painterResource(R.drawable.ic_palette),
                     contentDescription = "Sfondi e colori",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onSettings, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    painterResource(R.drawable.ic_settings),
+                    contentDescription = "Impostazioni di Cornice",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

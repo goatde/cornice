@@ -19,17 +19,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,9 +60,6 @@ class WallpaperActions(
     val pickFolder: () -> Unit,
     val apply: (Wallpaper) -> Unit,
     val thumbnail: suspend (Wallpaper) -> ImageBitmap?,
-    val themedIcons: (Boolean) -> Unit,
-    /** Apre il selettore di file nella cartella della configurazione. */
-    val restoreConfig: () -> Unit,
 )
 
 /** Il pannello degli sfondi: un tocco e lo sfondo cambia, con lui i colori di tutta la Home. */
@@ -85,18 +77,6 @@ fun WallpaperPicker(state: WallpaperState, actions: WallpaperActions, modifier: 
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("Sfondi", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                Row(
-                    Modifier
-                        .clip(CircleShape)
-                        .toggleable(state.themedIcons, role = Role.Switch, onValueChange = actions.themedIcons)
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text("Icone a tema", style = MaterialTheme.typography.labelLarge)
-                    Switch(checked = state.themedIcons, onCheckedChange = null)
-                }
-                TextButton(onClick = actions.restoreConfig) { Text("Ripristina Home") }
                 if (state.hasFolder) {
                     FilledTonalButton(onClick = actions.pickFolder) { Text("Cambia cartella") }
                 }
@@ -117,14 +97,6 @@ fun WallpaperPicker(state: WallpaperState, actions: WallpaperActions, modifier: 
                     state.loading -> CircularProgressIndicator()
                     else -> Message("In questa cartella non ci sono immagini.", null) { }
                 }
-            }
-            state.configMessage?.let {
-                Text(
-                    it,
-                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                )
             }
             if (state.failed) {
                 Text(

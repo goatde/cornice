@@ -49,7 +49,7 @@ fun Modifier.wallpaperFrame(color: Color, insets: FrameInsets): Modifier = drawW
     onDrawBehind { drawPath(path, color) }
 }
 
-enum class Edge { Bottom, Right }
+enum class Edge { Top, Bottom, Right }
 
 /**
  * Un pannello che spunta dal bordo: angoli tondi verso il centro dello schermo e raccordi
@@ -59,14 +59,18 @@ class AttachedShape(private val edge: Edge, private val flare: Dp = CornerSize) 
 
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val r = with(density) { flare.toPx() }
-        val length = if (edge == Edge.Bottom) size.width else size.height
-        val depth = if (edge == Edge.Bottom) size.height else size.width
+        val length = if (edge == Edge.Right) size.height else size.width
+        val depth = if (edge == Edge.Right) size.width else size.height
         val k = r * 0.5523f
         val path = Path()
 
         // a corre lungo il bordo, b va verso il bordo. Per Edge.Right i due assi si scambiano.
-        fun x(a: Float, b: Float) = if (edge == Edge.Bottom) a else b
-        fun y(a: Float, b: Float) = if (edge == Edge.Bottom) b else a
+        fun x(a: Float, b: Float) = if (edge == Edge.Right) b else a
+        fun y(a: Float, b: Float) = when (edge) {
+            Edge.Top -> depth - b
+            Edge.Bottom -> b
+            Edge.Right -> a
+        }
         fun line(a: Float, b: Float) = path.lineTo(x(a, b), y(a, b))
         fun curve(a1: Float, b1: Float, a2: Float, b2: Float, a3: Float, b3: Float) =
             path.cubicTo(x(a1, b1), y(a1, b1), x(a2, b2), y(a2, b2), x(a3, b3), y(a3, b3))

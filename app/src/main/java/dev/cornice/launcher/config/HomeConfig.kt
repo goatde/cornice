@@ -35,6 +35,8 @@ data class HomeConfig(
     val seeds: Seeds?,
     /** I minuti di studio, giorno per giorno. */
     val study: StudyLog = StudyLog(),
+    /** null nei primi file: restano le impostazioni attuali. */
+    val options: Options? = null,
 ) {
     fun toJson(): String = JSONObject()
         .put("format", FORMAT)
@@ -44,6 +46,7 @@ data class HomeConfig(
         .put("themedIcons", themedIcons)
         .apply { seeds?.let { put("palette", JSONObject().put("accent", it.accent).put("base", it.base)) } }
         .put("study", JSONObject().apply { study.days.toSortedMap().forEach { (day, minutes) -> put(day.toString(), minutes) } })
+        .apply { options?.let { put("options", it.toJson()) } }
         .toString(2)
 
     companion object {
@@ -82,6 +85,7 @@ data class HomeConfig(
                     themedIcons = json.optBoolean("themedIcons", true),
                     seeds = json.optJSONObject("palette")?.let { Seeds(it.getInt("accent"), it.getInt("base")) },
                     study = parseStudy(json.optJSONObject("study")),
+                    options = json.optJSONObject("options")?.let(Options::fromJson),
                 )
             }
         } catch (_: org.json.JSONException) {

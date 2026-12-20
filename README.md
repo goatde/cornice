@@ -18,12 +18,13 @@ on the Android 16 emulator.
 - **Colours from the wallpaper**: pick an image and the frame, the panels and the app icons follow
   its palette.
 - **Widgets**: any app's widgets, on a grid, with move and resize.
-- **Your setup in a file**: dock, widgets and colours are saved on the tablet, ready to restore after
-  a reinstall.
+- **Your setup in a file**: dock, widgets, settings and study minutes are saved on the tablet, ready
+  to restore after a reinstall.
 
 ### Study
 
 - **Pomodoro-style timer**: 50 or 25 minute sessions and 10 minute breaks, one tap away.
+- **Study graph**: a year of study at a glance, one square per day, like GitHub's contributions.
 
 ### Dashboard
 

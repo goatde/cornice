@@ -7,6 +7,10 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.lifecycle.lifecycleScope
 import dev.cornice.launcher.config.ConfigFile
+import dev.cornice.launcher.config.OptionsStore
+import dev.cornice.launcher.panel.PresenceService
+import dev.cornice.launcher.ui.SettingsActions
+import dev.cornice.launcher.ui.SettingsState
 import dev.cornice.launcher.widgets.HOME_HOST
 import dev.cornice.launcher.widgets.PANEL_HOST
 import dev.cornice.launcher.widgets.WidgetController
@@ -77,6 +81,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
         hideStatusBar()
+        OptionsStore.restore(this)
         FocusTimer.restore(this)
         WallpaperPalette.restore(this)
         home.restoreState(savedInstanceState)
@@ -110,7 +115,15 @@ class MainActivity : ComponentActivity() {
                 },
                 apply = model::applyWallpaper,
                 thumbnail = model::thumbnail,
+            ),
+            settings = SettingsActions(
+                toggle = {
+                    home.closePicker()
+                    model.toggleSettings()
+                },
+                change = { OptionsStore.save(this, it) },
                 themedIcons = model::useThemedIcons,
+                openWallpapers = model::toggleWallpapers,
                 restoreConfig = {
                     try {
                         openConfig.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
@@ -126,6 +139,8 @@ class MainActivity : ComponentActivity() {
             val battery by rememberBattery()
             val focus by FocusTimer.state.collectAsStateWithLifecycle()
             val today by FocusTimer.todayMinutes.collectAsStateWithLifecycle()
+            val history by FocusTimer.history.collectAsStateWithLifecycle()
+            val options by OptionsStore.options.collectAsStateWithLifecycle()
             val dock = remember(model.apps, model.dockKeys) { model.dock }
             val seeds by WallpaperPalette.seeds.collectAsStateWithLifecycle()
 
@@ -146,6 +161,15 @@ class MainActivity : ComponentActivity() {
                         todayMinutes = today,
                         isDefaultLauncher = isDefault,
                         wallpapers = model.wallpapers,
+                        settings = SettingsState(
+                            open = model.settingsOpen,
+                            options = options,
+                            study = history,
+                            themedIcons = model.wallpapers.themedIcons,
+                            battery = battery,
+                            sensorNote = remember(model.settingsOpen) { PresenceService.lastStop(this) },
+                            message = model.wallpapers.configMessage,
+                        ),
                         widgets = home.widgets,
                         widgetColors = seeds?.let(::systemColors),
                         widgetPickerOpen = home.pickerOpen,

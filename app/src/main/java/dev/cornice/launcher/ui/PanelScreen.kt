@@ -106,14 +106,21 @@ fun PanelScreen(
     widgets: PanelWidgets,
 ) {
     // Come i reel: la prima pagina è il pannello, poi un widget per pagina e in fondo "Aggiungi".
-    // Da bloccato c'è solo la prima pagina, e scorrere chiede lo sblocco di sistema.
-    val widgetPages = if (widgets.unlocked) widgets.list.size + 1 else 0
-    val count by rememberUpdatedState(1 + widgetPages)
+    // Da bloccato si vede solo il timer di studio, che non mostra nulla di personale; poi una pagina
+    // che chiede lo sblocco. Senza timer c'è la prima pagina, e scorrere chiede subito lo sblocco.
+    val shown = if (widgets.unlocked) widgets.list else widgets.list.filter { it.id == TIMER_WIDGET }
+    val pages = if (widgets.unlocked || shown.isNotEmpty()) shown.size + 2 else 1
+    val count by rememberUpdatedState(pages)
     val pager = rememberPagerState { count }
     var openAfterUnlock by remember { mutableStateOf(false) }
     LaunchedEffect(widgets.unlocked) {
-        if (!widgets.unlocked) pager.scrollToPage(0)
-        else if (openAfterUnlock) pager.animateScrollToPage(1)
+        if (!widgets.unlocked) {
+            // Se stai studiando, al risveglio c'è l'anello e non il pannello.
+            pager.scrollToPage(if (state.focus.running && shown.isNotEmpty()) 1 else 0)
+        } else if (openAfterUnlock) {
+            val target = shown.indexOfFirst { it.id != TIMER_WIDGET }
+            pager.animateScrollToPage(if (target < 0) 1 else target + 1)
+        }
         openAfterUnlock = false
     }
     // Un widget appena aggiunto si mostra subito, invece di restare su "Aggiungi".
@@ -129,9 +136,9 @@ fun PanelScreen(
     // Con il timer tra i widget, l'orologio diventa il suo anello: [hollow] va da 0 (pieno) a 1
     // (vuoto, con il bordo che avanza), [centered] da 0 (nella sua metà) a 1 (in mezzo allo schermo).
     // Sulla prima pagina restano entrambi a 0, e sulle pagine degli altri widget l'anello si fa da parte.
-    val timerPage = widgets.list.indexOfFirst { it.id == TIMER_WIDGET } + 1
+    val timerPage = shown.indexOfFirst { it.id == TIMER_WIDGET } + 1
     val morph by animateFloatAsState(
-        if (state.focus.running && timerPage > 0 && widgets.unlocked) 1f else 0f,
+        if (state.focus.running && timerPage > 0) 1f else 0f,
         tween(700),
         label = "timer",
     )
@@ -143,8 +150,8 @@ fun PanelScreen(
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                .pointerInput(widgets.unlocked) {
-                    if (widgets.unlocked) return@pointerInput
+                .pointerInput(pages) {
+                    if (pages > 1) return@pointerInput
                     var done = false
                     detectVerticalDragGestures(onDragStart = { done = false }) { _, dy ->
                         if (!done && dy < -12f) {
@@ -193,10 +200,10 @@ fun PanelScreen(
             VerticalPager(
                 state = pager,
                 modifier = Modifier.fillMaxSize(),
-                userScrollEnabled = widgets.unlocked,
+                userScrollEnabled = pages > 1,
                 // Basta un quarto di pagina per passare alla successiva, come nei reel.
                 flingBehavior = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = 0.25f),
-                key = { if (it in 1..widgets.list.size) widgets.list[it - 1].id else -it - 1 },
+                key = { if (it in 1..shown.size) shown[it - 1].id else -it - 1 },
             ) { page ->
                 val half = if (landscape) {
                     Modifier.fillMaxHeight().fillMaxWidth(0.5f).padding(top = 48.dp, bottom = 48.dp, end = 40.dp)
@@ -227,10 +234,17 @@ fun PanelScreen(
                         }
                         page == timerPage -> TimerPage(
                             state, morph, big, widgets.startTimer, widgets.stopTimer, widgets.actions,
-                            widgets.list[page - 1], half,
+                            shown[page - 1], half, editable = widgets.unlocked,
                         )
-                        page <= widgets.list.size ->
-                            WidgetPage(widgets.list[page - 1], widgets.colors, widgets.actions, half)
+                        page <= shown.size ->
+                            WidgetPage(shown[page - 1], widgets.colors, widgets.actions, half)
+                        !widgets.unlocked -> UnlockPage(
+                            onUnlock = {
+                                openAfterUnlock = true
+                                widgets.unlock()
+                            },
+                            half,
+                        )
                         else -> AddWidgetPage(widgets.actions.openPicker, half)
                     }
                 }

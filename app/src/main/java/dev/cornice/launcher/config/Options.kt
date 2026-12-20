@@ -1,0 +1,57 @@
+package dev.cornice.launcher.config
+
+import android.content.Context
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONObject
+
+/** Le scelte del pannello impostazioni. */
+data class Options(
+    val showStudy: Boolean = true,
+    /** Gli sfondi scelti in Cornice vanno anche sulla schermata di blocco. */
+    val lockWallpaper: Boolean = true,
+    val presence: Boolean = true,
+    /** Per quanti minuti il sensore resta attivo a schermo spento e senza corrente. */
+    val batteryMinutes: Int = 30,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("showStudy", showStudy)
+        .put("lockWallpaper", lockWallpaper)
+        .put("presence", presence)
+        .put("batteryMinutes", batteryMinutes)
+
+    companion object {
+        val BATTERY_CHOICES = listOf(0, 30, 120)
+
+        fun fromJson(json: JSONObject): Options {
+            val base = Options()
+            return Options(
+                json.optBoolean("showStudy", base.showStudy),
+                json.optBoolean("lockWallpaper", base.lockWallpaper),
+                json.optBoolean("presence", base.presence),
+                json.optInt("batteryMinutes", base.batteryMinutes).takeIf { it in BATTERY_CHOICES } ?: base.batteryMinutes,
+            )
+        }
+    }
+}
+
+/** Una copia per tutto il processo: la leggono Home, pannello e sensore. */
+object OptionsStore {
+    private val _options = MutableStateFlow(Options())
+    val options: StateFlow<Options> = _options.asStateFlow()
+
+    private fun prefs(context: Context) = context.getSharedPreferences("options", Context.MODE_PRIVATE)
+
+    fun restore(context: Context) {
+        prefs(context).getString("values", null)?.let {
+            _options.value = runCatching { Options.fromJson(JSONObject(it)) }.getOrDefault(Options())
+        }
+    }
+
+    fun save(context: Context, options: Options) {
+        _options.value = options
+        prefs(context).edit { putString("values", options.toJson().toString()) }
+    }
+}

@@ -13,6 +13,13 @@ data class StudyLog(val days: Map<LocalDate, Int> = emptyMap()) {
     /** Gli ultimi sette giorni, oggi compreso. */
     fun week(today: LocalDate): Int = (0L..6L).sumOf { on(today.minusDays(it)) }
 
+    val total: Int get() = days.values.sum()
+
+    /** I giorni di studio consecutivi. Oggi, se ancora vuoto, non interrompe la serie. */
+    fun streak(today: LocalDate): Int =
+        generateSequence(if (on(today) > 0) today else today.minusDays(1)) { it.minusDays(1) }
+            .takeWhile { on(it) > 0 }.count()
+
     fun add(day: LocalDate, minutes: Int): StudyLog =
         if (minutes <= 0) this else StudyLog(days + (day to on(day) + minutes))
 
@@ -42,6 +49,15 @@ data class StudyLog(val days: Map<LocalDate, Int> = emptyMap()) {
             }.toMap(),
         )
     }
+}
+
+/** L'intensità nel grafico, da 0 a 4: mezz'ora, un'ora e due ore fanno da soglie. */
+fun studyLevel(minutes: Int): Int = when {
+    minutes <= 0 -> 0
+    minutes < 30 -> 1
+    minutes < 60 -> 2
+    minutes < 120 -> 3
+    else -> 4
 }
 
 fun dayOf(time: Long): LocalDate = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate()

@@ -122,14 +122,24 @@ class WallpaperRepository(private val context: Context) {
         return extractSeeds(pixels)
     }
 
-    /** Cambia lo sfondo della Home. La schermata di blocco resta com'è. */
-    suspend fun apply(wallpaper: Wallpaper): Boolean = withContext(Dispatchers.IO) {
+    /** Cambia lo sfondo della Home e, se [lockToo], anche quello della schermata di blocco. */
+    suspend fun apply(wallpaper: Wallpaper, lockToo: Boolean): Boolean = withContext(Dispatchers.IO) {
         try {
             val seeds = seedsOf(wallpaper)
             val id = resolver.openInputStream(wallpaper.uri)?.use {
                 WallpaperManager.getInstance(context).setStream(it, null, true, WallpaperManager.FLAG_SYSTEM)
             } ?: 0
             if (id == 0) return@withContext false
+            // A parte: se il blocco rifiuta lo sfondo, quello della Home resta valido.
+            if (lockToo) {
+                try {
+                    resolver.openInputStream(wallpaper.uri)?.use {
+                        WallpaperManager.getInstance(context).setStream(it, null, true, WallpaperManager.FLAG_LOCK)
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Sfondo del blocco non impostato: ${e.javaClass.simpleName}")
+                }
+            }
             if (seeds != null) WallpaperPalette.set(context, id, seeds)
             current = wallpaper.uri
             prefs.edit { putString("current", wallpaper.uri.toString()) }

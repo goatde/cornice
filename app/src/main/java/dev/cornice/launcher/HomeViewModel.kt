@@ -22,6 +22,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import dev.cornice.launcher.config.ConfigFile
 import dev.cornice.launcher.config.HomeConfig
+import dev.cornice.launcher.config.OptionsStore
 import dev.cornice.launcher.config.SavedWidget
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -44,6 +45,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     var dockKeys by mutableStateOf(repository.loadDock())
         private set
     var drawerOpen by mutableStateOf(false)
+    var settingsOpen by mutableStateOf(false)
+        private set
     var query by mutableStateOf("")
     var wallpapers by mutableStateOf(
         WallpaperState(
@@ -76,6 +79,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closePanels() {
         drawerOpen = false
+        settingsOpen = false
         query = ""
         wallpapers = wallpapers.copy(open = false, failed = false, configMessage = null)
     }
@@ -89,6 +93,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             themedIcons = repository.themedIcons,
             seeds = WallpaperPalette.seeds.value,
             study = FocusTimer.log(getApplication()),
+            options = OptionsStore.options.value,
         )
         viewModelScope.launch { ConfigFile.save(getApplication(), config) }
     }
@@ -99,6 +104,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         repository.saveDock(dockKeys)
         useThemedIcons(config.themedIcons)
         FocusTimer.restoreLog(getApplication(), config.study)
+        config.options?.let { OptionsStore.save(getApplication(), it) }
         config.seeds?.let { seeds ->
             viewModelScope.launch {
                 val id = wallpaperManager.getWallpaperId(WallpaperManager.FLAG_SYSTEM)
@@ -110,6 +116,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun configUnreadable() {
         wallpapers = wallpapers.copy(configMessage = "Questo file non è una configurazione di Cornice.")
+    }
+
+    fun toggleSettings() {
+        val open = !settingsOpen
+        closePanels()
+        settingsOpen = open
     }
 
     fun toggleWallpapers() {
@@ -141,7 +153,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         if (wallpapers.applying != null) return
         wallpapers = wallpapers.copy(applying = wallpaper.uri, failed = false)
         viewModelScope.launch {
-            val done = wallpaperRepository.apply(wallpaper)
+            val done = wallpaperRepository.apply(wallpaper, OptionsStore.options.value.lockWallpaper)
             wallpapers = wallpapers.copy(applying = null, current = wallpaperRepository.current, failed = !done)
         }
     }

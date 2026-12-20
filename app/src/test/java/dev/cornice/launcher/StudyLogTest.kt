@@ -1,6 +1,7 @@
 package dev.cornice.launcher
 
 import dev.cornice.launcher.focus.StudyLog
+import dev.cornice.launcher.focus.studyLevel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
@@ -32,4 +33,14 @@ class StudyLogTest {
         assertEquals(log, log.merge(log))
         assertEquals(80, log.merge(StudyLog(mapOf(today to 80))).on(today))
     }
+
+    @Test fun `la serie resiste a un oggi ancora vuoto ma non a un buco`() {
+        assertEquals(2, log.streak(today))
+        assertEquals(2, log.streak(today.plusDays(1)))
+        assertEquals(0, log.streak(today.plusDays(2)))
+        assertEquals(0, StudyLog().streak(today))
+    }
+
+    @Test fun `le soglie del grafico`() =
+        assertEquals(listOf(0, 1, 1, 2, 3, 4), listOf(0, 1, 29, 30, 60, 120).map(::studyLevel))
 }

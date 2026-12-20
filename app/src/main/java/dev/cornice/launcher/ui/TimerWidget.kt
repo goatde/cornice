@@ -188,11 +188,13 @@ fun TimerPage(
     actions: WidgetActions,
     widget: PlacedWidget,
     half: Modifier,
+    /** A tablet bloccato il timer funziona, ma i widget non si toccano. */
+    editable: Boolean,
 ) {
     var menu by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val running = state.focus.running
-    val onMenu = Modifier.pointerInput(Unit) {
+    val onMenu = if (!editable) Modifier else Modifier.pointerInput(Unit) {
         detectTapGestures(onLongPress = {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             menu = true

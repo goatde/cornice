@@ -48,6 +48,9 @@ object FocusTimer {
     private val _weekMinutes = MutableStateFlow(0)
     val weekMinutes: StateFlow<Int> = _weekMinutes.asStateFlow()
 
+    private val _history = MutableStateFlow(StudyLog())
+    val history: StateFlow<StudyLog> = _history.asStateFlow()
+
     fun restore(context: Context, now: Long = System.currentTimeMillis()) {
         val p = prefs(context)
         val saved = FocusState(
@@ -95,6 +98,7 @@ object FocusTimer {
     fun refreshToday(context: Context) {
         val log = log(context)
         val today = LocalDate.now()
+        _history.value = log
         _todayMinutes.value = log.on(today)
         _weekMinutes.value = log.week(today)
     }
