@@ -63,6 +63,20 @@
             android:exported="false"
             android:foregroundServiceType="camera" />
 
+        <!-- Serve solo a vedere cosa suona. Tutti i tipi di notifica sono esclusi, quindi non ne riceve. -->
+        <service
+            android:name=".media.MediaAccess"
+            android:exported="false"
+            android:label="Musica nel pannello"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.notification.disabled_filter_types"
+                android:value="conversations|alerting|ongoing|silent" />
+        </service>
+
         <receiver
             android:name=".focus.FocusReceiver"
             android:exported="false" />

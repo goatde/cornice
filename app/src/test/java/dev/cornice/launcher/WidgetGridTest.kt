@@ -51,4 +51,26 @@ class WidgetGridTest {
         assertNull(parseCells("1,2,0,1"))
         assertNull(parseCells(""))
     }
+
+    /** Le misure della Home sul Tab A8: lo studio è largo 232 dp, alto 300 e centrato. */
+    @Test
+    fun homeGridIsSymmetricAroundTheStudyCard() {
+        val home = WidgetGrid.beside(1318f, 834f, 240f)
+        assertEquals(WidgetGrid.fit(1078f, 834f).columns + 2, home.columns)
+        val card = home.covered(1106f, 267f, 1338f, 567f)!!
+        assertEquals(home.columns - 2, card.col)
+        assertEquals(home.columns, card.right)
+        assertEquals(card.row, home.rows - card.bottom)
+        assertTrue(card.row >= 2)
+        // Il dock è in basso al centro: copre solo l'ultima riga e lascia liberi gli angoli.
+        val dock = home.covered(479f, 777f, 839f, 854f)!!
+        assertEquals(home.rows - 1, dock.row)
+        assertTrue(dock.col > 0 && dock.right < home.columns)
+    }
+
+    @Test
+    fun rectanglesOutsideTheGridCoverNothing() {
+        assertNull(grid.covered(0f, 601f, 100f, 700f))
+        assertNull(grid.covered(-50f, 0f, 2f, 100f))
+    }
 }

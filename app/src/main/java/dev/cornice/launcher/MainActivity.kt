@@ -88,6 +88,8 @@ class MainActivity : ComponentActivity() {
         panel.restoreState(savedInstanceState)
         home.cleanUp()
         home.beforeOpen = model::closePanels
+        // Qui e non al ripristino: l'Activity può essere ricreata mentre la coda della Home va avanti.
+        home.onRestored = panel::continueRestore
 
         val actions = HomeActions(
             app = AppActions(model::launch, model::toggleDock, model::openDetails),
@@ -190,7 +192,8 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         home.stop()
         // Ogni volta che si lascia la Home: il file è sempre quello dell'ultima sistemazione.
-        model.saveConfig(home.saved(), panel.saved())
+        // A metà di un ripristino no: cancellerebbe dal file i widget che mancano ancora.
+        if (!home.busy && !panel.busy) model.saveConfig(home.saved(), panel.saved())
     }
 
     private fun closePanels() {
@@ -202,8 +205,9 @@ class MainActivity : ComponentActivity() {
         val config = ConfigFile.read(this, uri) ?: return model.configUnreadable()
         model.applyConfig(config)
         // Prima la Home, poi il pannello: un permesso o una configurazione alla volta.
-        home.onRestored = { panel.restore(config.panelWidgets) }
-        home.restore(config.widgets)
+        panel.prepareRestore(config.panelWidgets)
+        home.prepareRestore(config.widgets)
+        home.continueRestore()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

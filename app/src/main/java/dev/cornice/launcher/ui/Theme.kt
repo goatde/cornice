@@ -112,7 +112,7 @@ private val SYSTEM_NEUTRAL2 = intArrayOf(
 )
 
 /** I ruoli e le luminosità di Material 3, con le tinte dello sfondo. */
-private fun colorScheme(seeds: Seeds, dark: Boolean): ColorScheme {
+fun colorScheme(seeds: Seeds, dark: Boolean): ColorScheme {
     val (p, s, t, n, v) = Palette(seeds).let { listOf(it.p, it.s, it.t, it.n, it.v) }
     val e = Tones(25f, 84f)
     return if (dark) {

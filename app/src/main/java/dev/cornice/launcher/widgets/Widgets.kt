@@ -11,7 +11,9 @@ import android.view.ViewConfiguration
 import androidx.compose.runtime.Immutable
 import androidx.core.content.edit
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /** Una cella della griglia di un launcher classico, per i widget che chiedono un numero di celle. */
 private const val CELL = 96f
@@ -45,8 +47,33 @@ data class PlacedWidget(val id: Int, val cells: Cells?)
  */
 const val TIMER_WIDGET = Int.MIN_VALUE
 
-/** Il suo nome nel file di configurazione, al posto del fornitore. */
-const val TIMER_PROVIDER = "cornice:timer"
+/**
+ * Cosa sta suonando, disegnato anche questo da Cornice. Se ne possono mettere più copie: questo è
+ * l'id della prima e il nome del tipo, le altre prendono i successivi. Android assegna solo id positivi.
+ */
+const val MEDIA_WIDGET = Int.MIN_VALUE + 1
+private val MEDIA_IDS = MEDIA_WIDGET..MEDIA_WIDGET + 999
+
+/** I tipi di widget di Cornice e il loro nome nel file di configurazione, al posto del fornitore. */
+val BUILT_IN = mapOf(TIMER_WIDGET to "cornice:timer", MEDIA_WIDGET to "cornice:media")
+
+/** Il tipo a cui appartiene un id, null se il widget è di un'app. */
+fun builtInKind(id: Int): Int? = when (id) {
+    TIMER_WIDGET -> TIMER_WIDGET
+    in MEDIA_IDS -> MEDIA_WIDGET
+    else -> null
+}
+
+/** Un id per una nuova copia, null se non ce ne stanno altre: il timer è uno solo. */
+fun freeBuiltInId(kind: Int, taken: Collection<Int>): Int? = when (kind) {
+    TIMER_WIDGET -> TIMER_WIDGET.takeIf { it !in taken }
+    MEDIA_WIDGET -> MEDIA_IDS.firstOrNull { it !in taken }
+    else -> null
+}
+
+fun PlacedWidget.isBuiltIn() = builtInKind(id) != null
+
+fun PlacedWidget.isMedia() = builtInKind(id) == MEDIA_WIDGET
 
 /**
  * La griglia invisibile su cui stanno i widget: celle di circa [TARGET] dp che riempiono l'area,
@@ -69,6 +96,17 @@ data class WidgetGrid(val columns: Int, val rows: Int, val cellWidth: Float, val
     }
 
     fun fits(cells: Cells) = cells.col >= 0 && cells.row >= 0 && cells.right <= columns && cells.bottom <= rows
+
+    /** Le celle coperte da un rettangolo in dp, null se sta tutto fuori dalla griglia. */
+    fun covered(left: Float, top: Float, right: Float, bottom: Float): Cells? {
+        // La cella i va da i * passo a i * passo + lato: lo spazio tra due celle non conta.
+        fun first(from: Float, cell: Float) = floor((from + SLACK - cell) / (cell + GAP)).toInt() + 1
+        fun last(to: Float, cell: Float) = ceil((to - SLACK) / (cell + GAP)).toInt() - 1
+        val cols = first(left, cellWidth).coerceAtLeast(0)..last(right, cellWidth).coerceAtMost(columns - 1)
+        val rows = first(top, cellHeight).coerceAtLeast(0)..last(bottom, cellHeight).coerceAtMost(this.rows - 1)
+        if (cols.isEmpty() || rows.isEmpty()) return null
+        return Cells(cols.first, rows.first, cols.count(), rows.count())
+    }
 
     /** Il primo posto libero, riga per riga dall'angolo in alto a sinistra. */
     fun firstFree(cols: Int, rows: Int, taken: List<Cells>): Cells? {
@@ -100,9 +138,30 @@ data class WidgetGrid(val columns: Int, val rows: Int, val cellWidth: Float, val
         )
     }
 
+    /** Quelli del lettore di Cornice: sotto 2 celle per lato i suoi tasti non ci stanno. */
+    fun mediaLimits() = SpanLimits(
+        4.coerceAtMost(columns),
+        2.coerceAtMost(rows),
+        2.coerceAtMost(columns)..columns,
+        2.coerceAtMost(rows)..rows,
+    )
+
     companion object {
         const val TARGET = 88f
         const val GAP = 12f
+
+        /**
+         * La griglia della Home, che ha a destra una colonna di [side] dp in cui sta lo studio. Le
+         * colonne a sinistra restano quelle che ci sarebbero senza, così i widget non cambiano posto.
+         */
+        fun beside(width: Float, height: Float, side: Float): WidgetGrid {
+            val main = fit(width - side, height)
+            val columns = main.columns + (side / (main.cellWidth + GAP)).roundToInt()
+            return main.copy(columns = columns, cellWidth = (width - GAP * (columns - 1)) / columns)
+        }
+
+        /** Quanto un widget può sfiorare un pannello della Home prima di risultare coperto. */
+        private const val SLACK = 4f
 
         /** La griglia che sta in un'area di [width] per [height] dp. */
         fun fit(width: Float, height: Float): WidgetGrid {
@@ -126,14 +185,17 @@ class WidgetStore(context: Context, name: String = "widgets") {
     private val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
 
     /** Formato "id:colonna,riga,larghezza,altezza"; quello vecchio "id:MISURA" torna da sistemare. */
-    fun load(): List<PlacedWidget> =
-        prefs.getString("items", null).orEmpty().split(';').mapNotNull { item ->
-            val (id, where) = item.split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
-            PlacedWidget(id.toIntOrNull() ?: return@mapNotNull null, parseCells(where))
-        }
+    fun load(): List<PlacedWidget> = parseWidgets(prefs.getString("items", null).orEmpty())
 
-    fun save(widgets: List<PlacedWidget>) =
-        prefs.edit { putString("items", widgets.joinToString(";") { "${it.id}:${it.cells?.let(::formatCells) ?: "-"}" }) }
+    fun save(widgets: List<PlacedWidget>) = prefs.edit { putString("items", formatWidgets(widgets)) }
+}
+
+fun formatWidgets(widgets: List<PlacedWidget>) =
+    widgets.joinToString(";") { "${it.id}:${it.cells?.let(::formatCells) ?: "-"}" }
+
+fun parseWidgets(text: String): List<PlacedWidget> = text.split(';').mapNotNull { item ->
+    val (id, where) = item.split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
+    PlacedWidget(id.toIntOrNull() ?: return@mapNotNull null, parseCells(where))
 }
 
 fun formatCells(cells: Cells) = "${cells.col},${cells.row},${cells.cols},${cells.rows}"

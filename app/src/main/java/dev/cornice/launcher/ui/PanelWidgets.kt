@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -80,12 +78,13 @@ fun UnlockPage(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-/** Un widget del pannello, grande quanto lo spazio che gli si dà. */
+/** Il widget di un'app nel pannello, grande quanto lo spazio che gli si dà. */
 @Composable
 fun WidgetPage(
     widget: PlacedWidget,
     colors: SparseIntArray?,
     actions: WidgetActions,
+    items: List<MenuItem>,
     modifier: Modifier = Modifier,
 ) {
     val view = remember(widget.id) { actions.view(widget) } ?: return
@@ -94,44 +93,40 @@ fun WidgetPage(
 
     BoxWithConstraints(modifier) {
         val size = SizeF(maxWidth.value, maxHeight.value)
+        var sized by remember { mutableStateOf(false) }
         LaunchedEffect(view, size) {
+            // Mentre i riquadri si muovono la misura cambia a ogni fotogramma: si avvisa l'app alla fine.
+            if (sized) delay(150)
+            sized = true
             val options = Bundle().apply {
                 putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, size.width.toInt())
                 putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, size.width.toInt())
                 putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, size.height.toInt())
                 putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, size.height.toInt())
+                putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, arrayListOf(size))
             }
-            view.updateAppWidgetSize(options, listOf(size))
+            // Non updateAppWidgetSize, che toglierebbe dalla misura il bordo tolto qui sotto.
+            view.updateAppWidgetOptions(options)
         }
         Box(Modifier.fillMaxSize()) {
             AndroidView(
-                factory = { view.apply { onLongPress = { menu = true } } },
+                factory = {
+                    view.apply {
+                        onLongPress = { menu = true }
+                        // Il bordo vuoto che Android mette attorno ai widget: qui i riquadri si toccano già
+                        // con la distanza giusta.
+                        setPadding(0, 0, 0, 0)
+                    }
+                },
                 modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)),
                 update = { if (colors != null) it.setColorResources(colors) else it.resetColorResources() },
             )
-            DropdownMenu(
-                expanded = menu,
-                onDismissRequest = { menu = false },
-                shape = RoundedCornerShape(20.dp),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            ) {
-                if (info?.widgetFeatures?.and(AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE) != 0 &&
-                    info?.configure != null
-                ) {
-                    DropdownMenuItem(text = { Text("Impostazioni") }, onClick = {
-                        menu = false
-                        actions.reconfigure(widget)
-                    })
-                }
-                DropdownMenuItem(text = { Text("Aggiungi un widget") }, onClick = {
-                    menu = false
-                    actions.openPicker()
-                })
-                DropdownMenuItem(text = { Text("Rimuovi") }, onClick = {
-                    menu = false
-                    actions.remove(widget)
-                })
-            }
+            val settings = info?.configure != null &&
+                info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE != 0
+            TileMenu(
+                menu,
+                if (settings) listOf(MenuItem("Impostazioni") { actions.reconfigure(widget) }) + items else items,
+            ) { menu = false }
         }
     }
 }

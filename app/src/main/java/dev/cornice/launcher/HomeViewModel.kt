@@ -26,6 +26,7 @@ import dev.cornice.launcher.config.OptionsStore
 import dev.cornice.launcher.config.SavedWidget
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 
 const val DOCK_LIMIT = 7
@@ -95,7 +96,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             study = FocusTimer.log(getApplication()),
             options = OptionsStore.options.value,
         )
-        viewModelScope.launch { ConfigFile.save(getApplication(), config) }
+        // Subito dopo onStop Android può distruggere l'Activity: il salvataggio deve finire lo stesso.
+        viewModelScope.launch(NonCancellable) { ConfigFile.save(getApplication(), config) }
     }
 
     /** Dock, icone e colori subito; i widget li ricrea l'Activity, che ha l'host. */

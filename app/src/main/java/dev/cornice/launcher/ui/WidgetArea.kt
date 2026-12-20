@@ -37,6 +37,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,23 +62,31 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
+import dev.cornice.launcher.R
 import dev.cornice.launcher.widgets.Cells
 import dev.cornice.launcher.widgets.PlacedWidget
 import dev.cornice.launcher.widgets.SpanLimits
 import dev.cornice.launcher.widgets.WidgetGrid
 import dev.cornice.launcher.widgets.WidgetView
+import dev.cornice.launcher.widgets.isMedia
 import dev.cornice.launcher.widgets.naturalSize
+import dev.cornice.launcher.widgets.TIMER_WIDGET
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -88,6 +98,8 @@ data class WidgetChoice(val info: AppWidgetProviderInfo, val label: String, val 
 class WidgetActions(
     val openPicker: () -> Unit,
     val add: (WidgetChoice) -> Unit,
+    /** Un widget di Cornice, del tipo dato. */
+    val addBuiltIn: (Int) -> Unit,
     val remove: (PlacedWidget) -> Unit,
     /** Sposta o ridimensiona: le nuove celle sono già controllate, libere e dentro la griglia. */
     val move: (Int, Cells) -> Unit,
@@ -99,6 +111,13 @@ class WidgetActions(
 )
 
 private val Gap = WidgetGrid.GAP.dp
+
+/** Il bordo libero tra la cornice e i widget della Home. */
+private val Margin = 20.dp
+
+/** Un pannello della Home attaccato a un bordo, sotto cui i widget non devono finire. */
+@Immutable
+data class Keep(val size: IntSize, val alignment: Alignment)
 
 /**
  * I widget su una griglia invisibile che riempie l'area. Dal menu di un widget si entra nella
@@ -112,19 +131,43 @@ fun WidgetArea(
     actions: WidgetActions,
     /** La posizione di ogni widget sullo schermo, null quando sparisce. */
     onBounds: (Int, Rect?) -> Unit,
+    /** La larghezza della colonna dello studio, zero se lo schermo è stretto. */
+    side: Dp,
+    /** I pannelli da non coprire, null finché non se ne conosce la misura. */
+    keep: List<Keep>?,
     modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(modifier) {
-        val grid = remember(maxWidth, maxHeight) { WidgetGrid.fit(maxWidth.value, maxHeight.value) }
+    BoxWithConstraints(modifier.padding(Margin)) {
+        val grid = remember(maxWidth, maxHeight, side) {
+            if (side > 0.dp) WidgetGrid.beside(maxWidth.value, maxHeight.value, side.value)
+            else WidgetGrid.fit(maxWidth.value, maxHeight.value)
+        }
         val density = LocalDensity.current.density
+        val blocked = remember(grid, keep, density) {
+            val margin = Margin.value
+            val area = IntSize(
+                ((maxWidth + Margin * 2).value * density).roundToInt(),
+                ((maxHeight + Margin * 2).value * density).roundToInt(),
+            )
+            keep.orEmpty().mapNotNull {
+                val at = it.alignment.align(it.size, area, LayoutDirection.Ltr)
+                grid.covered(
+                    at.x / density - margin,
+                    at.y / density - margin,
+                    (at.x + it.size.width) / density - margin,
+                    (at.y + it.size.height) / density - margin,
+                )
+            }
+        }
         var editing by remember { mutableStateOf<Int?>(null) }
 
         // I widget appena aggiunti, o ripristinati senza posizione, vanno nel primo posto libero.
-        LaunchedEffect(widgets, grid) {
-            val taken = widgets.mapNotNull { it.cells?.let(grid::clamp) }.toMutableList()
+        LaunchedEffect(widgets, grid, blocked) {
+            if (keep == null) return@LaunchedEffect
+            val taken = (blocked + widgets.mapNotNull { it.cells?.let(grid::clamp) }).toMutableList()
             widgets.filter { it.cells == null }.forEach { widget ->
-                val info = actions.info(widget.id) ?: return@forEach
-                val limits = grid.limits(info, density)
+                val limits = if (widget.isMedia()) grid.mediaLimits()
+                else grid.limits(actions.info(widget.id) ?: return@forEach, density)
                 val spot = grid.firstFree(limits.defaultCols, limits.defaultRows, taken)
                     ?: grid.firstFree(limits.cols.first, limits.rows.first, taken)
                     ?: Cells(0, 0, limits.cols.first, limits.rows.first)
@@ -145,7 +188,8 @@ fun WidgetArea(
                     widget = widget,
                     cells = cells,
                     grid = grid,
-                    others = widgets.filter { it.id != widget.id }.mapNotNull { it.cells?.let(grid::clamp) },
+                    others = blocked +
+                        widgets.filter { it.id != widget.id }.mapNotNull { it.cells?.let(grid::clamp) },
                     editing = editing == widget.id,
                     onEdit = { editing = if (it) widget.id else null },
                     colors = colors,
@@ -173,11 +217,15 @@ private fun BoxScope.HostedWidget(
     onBounds: (Int, Rect?) -> Unit,
 ) {
     DisposableEffect(widget.id) { onDispose { onBounds(widget.id, null) } }
-    val view = remember(widget.id) { actions.view(widget) } ?: return
-    val info = view.appWidgetInfo
+    // Il lettore lo disegna Cornice: non ha una vista di Android né le informazioni di un'app.
+    val media = widget.isMedia()
+    val view = remember(widget.id) { if (media) null else actions.view(widget) }
+    if (view == null && !media) return
+    val info = view?.appWidgetInfo
     val density = LocalDensity.current
     val limits = remember(info, grid) {
-        info?.let { grid.limits(it, density.density) } ?: SpanLimits(cells.cols, cells.rows, 1..grid.columns, 1..grid.rows)
+        if (media) grid.mediaLimits()
+        else info?.let { grid.limits(it, density.density) } ?: SpanLimits(cells.cols, cells.rows, 1..grid.columns, 1..grid.rows)
     }
     var menu by remember { mutableStateOf(false) }
     var drag by remember { mutableStateOf(Offset.Zero) }
@@ -200,7 +248,7 @@ private fun BoxScope.HostedWidget(
     }
 
     val size = grid.size(cells.cols, cells.rows)
-    LaunchedEffect(view, size) {
+    if (view != null) LaunchedEffect(view, size) {
         // Anche i valori vecchi (min e max), che molti widget leggono ancora per scegliere il layout.
         val options = Bundle().apply {
             putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, size.width.toInt())
@@ -237,7 +285,14 @@ private fun BoxScope.HostedWidget(
             }
             .onGloballyPositioned { onBounds(widget.id, it.boundsInRoot()) },
     ) {
-        AndroidView(
+        if (view == null) {
+            val haptics = LocalHapticFeedback.current
+            val hold = Modifier.longPress {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                menu = true
+            }
+            NowPlayingTile(unlocked = true, hold.fillMaxSize())
+        } else AndroidView(
             factory = { view.apply { onLongPress = { menu = true } } },
             modifier = Modifier
                 .fillMaxSize()
@@ -347,8 +402,9 @@ fun WidgetPicker(
     colors: SparseIntArray?,
     actions: WidgetActions,
     modifier: Modifier = Modifier,
-    /** Aggiunge il timer di studio; null dove non si può, o se c'è già. */
-    onAddTimer: (() -> Unit)? = null,
+    onClose: () -> Unit,
+    /** I tipi di widget di Cornice che si possono aggiungere qui. */
+    builtIn: List<Int>,
 ) {
     Surface(
         modifier = modifier,
@@ -356,7 +412,10 @@ fun WidgetPicker(
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(Modifier.padding(horizontal = CornerSize + 20.dp).padding(top = 20.dp)) {
-            Text("Widget", style = MaterialTheme.typography.headlineSmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Widget", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_close), contentDescription = "Chiudi") }
+            }
             if (choices == null) {
                 Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
@@ -369,7 +428,7 @@ fun WidgetPicker(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (onAddTimer != null) item(key = "timer") { TimerTile(onAddTimer) }
+                items(builtIn, key = { it }) { kind -> BuiltInTile(kind) { actions.addBuiltIn(kind) } }
                 items(choices, key = { it.info.provider.flattenToString() }) { choice ->
                     ChoiceTile(choice, colors, actions)
                 }
@@ -379,7 +438,10 @@ fun WidgetPicker(
 }
 
 @Composable
-private fun TimerTile(onAdd: () -> Unit) = Tile("Cornice", "Timer di studio", onAdd) { _, _ -> TimerPreview() }
+private fun BuiltInTile(kind: Int, onAdd: () -> Unit) =
+    Tile("Cornice", if (kind == TIMER_WIDGET) "Timer di studio" else "In riproduzione", onAdd) { _, _ ->
+        if (kind == TIMER_WIDGET) TimerPreview() else NowPlayingPreview()
+    }
 
 @Composable
 private fun ChoiceTile(choice: WidgetChoice, colors: SparseIntArray?, actions: WidgetActions) =

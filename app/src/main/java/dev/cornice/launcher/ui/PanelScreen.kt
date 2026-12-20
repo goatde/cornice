@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.unit.lerp
 import androidx.compose.animation.slideInVertically
@@ -29,11 +28,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.pointerInput
 import dev.cornice.launcher.widgets.PlacedWidget
+import dev.cornice.launcher.widgets.BUILT_IN
 import dev.cornice.launcher.widgets.TIMER_WIDGET
+import dev.cornice.launcher.widgets.isBuiltIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +64,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import dev.cornice.launcher.R
 import dev.cornice.launcher.focus.FocusState
 import dev.cornice.launcher.focus.Phase
@@ -72,7 +79,7 @@ import dev.cornice.launcher.focus.formatMinutes
  * schermata di blocco, e lì non deve mostrare posta, calendario o altro di personale.
  */
 class PanelWidgets(
-    val list: List<PlacedWidget>,
+    val pages: List<List<PlacedWidget>>,
     val colors: SparseIntArray?,
     val unlocked: Boolean,
     val pickerOpen: Boolean,
@@ -81,10 +88,32 @@ class PanelWidgets(
     val closePicker: () -> Unit,
     /** Apre lo sblocco di sistema (PIN, impronta) restando nel pannello. */
     val unlock: () -> Unit,
-    val addTimer: () -> Unit,
+    /** Il widget appena aggiunto, di cui mostrare la pagina. */
+    val added: Int?,
+    val addedSeen: () -> Unit,
+    /** Apre l'elenco per aggiungere un widget a una pagina che c'è già. */
+    val addTo: (Int) -> Unit,
+    val swap: (Int, Int) -> Unit,
+    val separate: (Int) -> Unit,
+    val join: (Int) -> Unit,
     val startTimer: (Phase, Int) -> Unit,
     val stopTimer: () -> Unit,
-)
+) {
+    /** Gli stessi, ma avvisando di quale widget cambia pagina, per scorrere fin lì con lui. */
+    fun following(onMove: (Int) -> Unit) = PanelWidgets(
+        pages, colors, unlocked, pickerOpen, choices, actions, closePicker, unlock, added, addedSeen, addTo,
+        swap,
+        separate = {
+            onMove(it)
+            separate(it)
+        },
+        join = {
+            onMove(it)
+            join(it)
+        },
+        startTimer, stopTimer,
+    )
+}
 
 data class PanelState(
     val now: Long,
@@ -105,29 +134,38 @@ fun PanelScreen(
     onExit: () -> Unit,
     widgets: PanelWidgets,
 ) {
-    // Come i reel: la prima pagina è il pannello, poi un widget per pagina e in fondo "Aggiungi".
-    // Da bloccato si vede solo il timer di studio, che non mostra nulla di personale; poi una pagina
-    // che chiede lo sblocco. Senza timer c'è la prima pagina, e scorrere chiede subito lo sblocco.
-    val shown = if (widgets.unlocked) widgets.list else widgets.list.filter { it.id == TIMER_WIDGET }
+    // Come i reel: la prima pagina è il pannello, poi le pagine dei widget e in fondo "Aggiungi".
+    // Da bloccato si vedono solo i widget di Cornice, timer e musica, come fa Android nella sua
+    // schermata di blocco; poi una pagina che chiede lo sblocco. Se non ce ne sono c'è la prima
+    // pagina, e scorrere chiede subito lo sblocco.
+    val shown = if (widgets.unlocked) widgets.pages
+    else widgets.pages.map { page -> page.filter { it.isBuiltIn() } }.filter { it.isNotEmpty() }
     val pages = if (widgets.unlocked || shown.isNotEmpty()) shown.size + 2 else 1
+    val timerPage = shown.indexOfFirst { page -> page.any { it.id == TIMER_WIDGET } } + 1
     val count by rememberUpdatedState(pages)
     val pager = rememberPagerState { count }
     var openAfterUnlock by remember { mutableStateOf(false) }
     LaunchedEffect(widgets.unlocked) {
         if (!widgets.unlocked) {
             // Se stai studiando, al risveglio c'è l'anello e non il pannello.
-            pager.scrollToPage(if (state.focus.running && shown.isNotEmpty()) 1 else 0)
+            pager.scrollToPage(if (state.focus.running) timerPage else 0)
         } else if (openAfterUnlock) {
-            val target = shown.indexOfFirst { it.id != TIMER_WIDGET }
+            val target = shown.indexOfFirst { page -> page.any { !it.isBuiltIn() } }
             pager.animateScrollToPage(if (target < 0) 1 else target + 1)
         }
         openAfterUnlock = false
     }
-    // Un widget appena aggiunto si mostra subito, invece di restare su "Aggiungi".
-    var known by remember { mutableIntStateOf(widgets.list.size) }
-    LaunchedEffect(widgets.list.size) {
-        if (widgets.list.size > known && widgets.unlocked) pager.animateScrollToPage(widgets.list.size)
-        known = widgets.list.size
+    // Un widget appena aggiunto o spostato si segue nella sua pagina, invece di restare dov'era.
+    val places = widgets.pages.flatMapIndexed { page, tiles -> tiles.map { it.id to page } }.toMap()
+    var follow by remember { mutableStateOf<Int?>(null) }
+    // Quello aggiunto lo ricorda il controller: l'Activity può essere stata ricreata nel frattempo.
+    LaunchedEffect(places, widgets.unlocked) {
+        val target = places[widgets.added ?: follow]
+        if (target != null && widgets.unlocked) {
+            follow = null
+            widgets.addedSeen()
+            pager.animateScrollToPage(target + 1)
+        }
     }
     // 0 sul pannello, 1 da metà del primo widget in poi: guida orologio e dettagli.
     val position = pager.currentPage + pager.currentPageOffsetFraction
@@ -136,14 +174,15 @@ fun PanelScreen(
     // Con il timer tra i widget, l'orologio diventa il suo anello: [hollow] va da 0 (pieno) a 1
     // (vuoto, con il bordo che avanza), [centered] da 0 (nella sua metà) a 1 (in mezzo allo schermo).
     // Sulla prima pagina restano entrambi a 0, e sulle pagine degli altri widget l'anello si fa da parte.
-    val timerPage = shown.indexOfFirst { it.id == TIMER_WIDGET } + 1
+    // Con altri widget in pagina non va al centro: resta nella sua metà, e l'altra è per loro.
+    val alone = shown.getOrNull(timerPage - 1)?.size == 1
     val morph by animateFloatAsState(
         if (state.focus.running && timerPage > 0) 1f else 0f,
         tween(700),
         label = "timer",
     )
     val hollow = morph * progress
-    val centered = morph * (1f - abs(position - timerPage)).coerceIn(0f, 1f)
+    val centered = if (!alone) 0f else morph * (1f - abs(position - timerPage)).coerceIn(0f, 1f)
 
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         BoxWithConstraints(
@@ -160,8 +199,7 @@ fun PanelScreen(
                             widgets.unlock()
                         }
                     }
-                }
-                .pointerInput(Unit) { detectTapGestures(onTap = { widgets.closePicker() }) },
+                },
         ) {
             val landscape = maxWidth > maxHeight
             val big = minOf(maxWidth, maxHeight) * if (landscape) 0.72f else 0.8f
@@ -169,8 +207,19 @@ fun PanelScreen(
             val clock = lerp(lerp(big, small, progress), big, centered)
             // Lo spazio dell'orologio passa da tutto lo schermo a metà, e torna intero per il timer.
             val share = 1f - 0.5f * progress * (1f - centered)
-            val details: @Composable (Modifier) -> Unit = { mod ->
-                Box(mod) { Details(state, onEnableSensor, onScreensaver, hint = true) }
+            val details: @Composable (Modifier, (() -> Unit)?) -> Unit = { mod, onStop ->
+                Box(mod) { Details(state, onEnableSensor, onScreensaver, onStop, hint = true) }
+            }
+            // "Ferma" sporge dai dettagli: un livello a parte, come con alpha(), lo taglierebbe.
+            val fading = Modifier.graphicsLayer {
+                alpha = 1f - progress
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            }
+            val stopHere = { if (progress < 0.5f) widgets.stopTimer() }
+            // Il posto di "Ferma" lo dice l'orologio stesso, così il tasto non può staccarsi dall'anello.
+            var stopAt by remember { mutableStateOf(Offset.Zero) }
+            val clockPlace = Modifier.onGloballyPositioned {
+                stopAt = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height * STOP_HEIGHT)
             }
 
             // L'orologio resta sotto le pagine e non scorre con loro. Accanto ha una copia invisibile
@@ -183,8 +232,8 @@ fun PanelScreen(
                     horizontalArrangement = ClockArrangement(centered),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PanelClock(state.now, clock, state.focus, hollow)
-                    details(ghost)
+                    PanelClock(state.now, clock, state.focus, hollow, clockPlace)
+                    details(ghost, null)
                 }
             } else {
                 Column(
@@ -192,8 +241,8 @@ fun PanelScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = ClockArrangement(centered),
                 ) {
-                    PanelClock(state.now, clock, state.focus, hollow)
-                    details(ghost)
+                    PanelClock(state.now, clock, state.focus, hollow, clockPlace)
+                    details(ghost, null)
                 }
             }
 
@@ -203,10 +252,11 @@ fun PanelScreen(
                 userScrollEnabled = pages > 1,
                 // Basta un quarto di pagina per passare alla successiva, come nei reel.
                 flingBehavior = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = 0.25f),
-                key = { if (it in 1..shown.size) shown[it - 1].id else -it - 1 },
+                // Il primo id in ordine di grandezza, così uno scambio non cambia pagina.
+                key = { if (it in 1..shown.size) shown[it - 1].minOf { tile -> tile.id } else -it - 1 },
             ) { page ->
                 val half = if (landscape) {
-                    Modifier.fillMaxHeight().fillMaxWidth(0.5f).padding(top = 48.dp, bottom = 48.dp, end = 40.dp)
+                    Modifier.fillMaxHeight().fillMaxWidth(0.5f).padding(top = 64.dp, bottom = 64.dp, end = 40.dp)
                 } else {
                     Modifier.fillMaxWidth().fillMaxHeight(0.5f).padding(start = 32.dp, end = 40.dp, bottom = 32.dp)
                 }
@@ -220,7 +270,7 @@ fun PanelScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Spacer(Modifier.size(big))
-                                details(Modifier.alpha(1f - progress))
+                                details(fading, stopHere)
                             }
                         } else {
                             Column(
@@ -229,15 +279,21 @@ fun PanelScreen(
                                 verticalArrangement = Arrangement.SpaceEvenly,
                             ) {
                                 Spacer(Modifier.size(big))
-                                details(Modifier.alpha(1f - progress))
+                                details(fading, stopHere)
                             }
                         }
-                        page == timerPage -> TimerPage(
-                            state, morph, big, widgets.startTimer, widgets.stopTimer, widgets.actions,
-                            shown[page - 1], half, editable = widgets.unlocked,
-                        )
-                        page <= shown.size ->
-                            WidgetPage(shown[page - 1], widgets.colors, widgets.actions, half)
+                        page <= shown.size -> {
+                            val tiles = shown[page - 1]
+                            val moved = widgets.following { follow = it }
+                            if (page == timerPage && alone) {
+                                TimerPage(
+                                    state, morph, big, widgets.startTimer,
+                                    pageMenu(tiles.single(), page - 1, moved) { }, half,
+                                )
+                            } else {
+                                WidgetTiles(tiles, page - 1, state, morph, moved, half)
+                            }
+                        }
                         !widgets.unlocked -> UnlockPage(
                             onUnlock = {
                                 openAfterUnlock = true
@@ -250,12 +306,29 @@ fun PanelScreen(
                 }
             }
 
+            // Uno solo per tutte le pagine, sopra di loro perché sotto i tocchi non arriverebbero.
+            // Con il timer fermato se ne va a metà passaggio, per non coprire le durate che tornano.
+            if (hollow > if (state.focus.running) 0f else 0.5f) {
+                RingStop(
+                    pager,
+                    at = { stopAt },
+                    // Compare insieme ai numeri dell'anello, quando quello della prima pagina è quasi sparito.
+                    visible = (hollow * 2f - 1f).coerceAtLeast(0f),
+                    onStop = { if (state.focus.running) widgets.stopTimer() },
+                )
+            }
+
             PageDots(
                 pages = count,
                 current = pager.currentPage,
                 scrolling = pager.isScrollInProgress,
                 modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp),
             )
+
+            // Sopra le pagine: fuori dall'elenco un tocco lo chiude, invece di arrivare ai widget.
+            if (widgets.pickerOpen && widgets.unlocked) {
+                Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { widgets.closePicker() } })
+            }
 
             AnimatedVisibility(
                 visible = widgets.pickerOpen && widgets.unlocked,
@@ -272,7 +345,9 @@ fun PanelScreen(
                         .fillMaxWidth()
                         .fillMaxHeight(0.82f)
                         .pointerInput(Unit) { detectTapGestures { } },
-                    onAddTimer = widgets.addTimer.takeIf { timerPage == 0 },
+                    onClose = widgets.closePicker,
+                    // Il timer è uno solo, la musica si può mettere più volte.
+                    builtIn = BUILT_IN.keys.filter { it != TIMER_WIDGET || it !in places },
                 )
             }
 
@@ -318,7 +393,7 @@ private fun Modifier.squeeze(fraction: Float, horizontal: Boolean) = layout { me
 }
 
 @Composable
-private fun PanelClock(now: Long, diameter: Dp, focus: FocusState, hollow: Float) {
+private fun PanelClock(now: Long, diameter: Dp, focus: FocusState, hollow: Float, modifier: Modifier) = Box(modifier) {
     if (hollow == 0f) ClockFace(now, diameter) else TimerRing(now, diameter, focus, hollow)
 }
 
@@ -353,6 +428,8 @@ private fun Details(
     state: PanelState,
     onEnableSensor: () -> Unit,
     onScreensaver: () -> Unit,
+    /** Null nella copia invisibile, che serve solo per lo spazio e non deve rispondere. */
+    onStop: (() -> Unit)?,
     /** Un accenno al gesto per i widget. */
     hint: Boolean,
 ) {
@@ -366,7 +443,19 @@ private fun Details(
             )
             Text(state.now.toLocalTime().show("d MMMM"), style = MaterialTheme.typography.headlineMedium)
         }
-        if (state.focus.running) FocusRing(state.focus, diameter = 148.dp)
+        if (state.focus.running) {
+            Box {
+                FocusRing(state.focus, diameter = 148.dp)
+                // Accanto all'anello ma senza occupare spazio: la pagina resta disposta com'era.
+                if (onStop != null) StopButton(
+                    onStop,
+                    Modifier.align(Alignment.CenterEnd).layout { measurable, constraints ->
+                        val button = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+                        layout(0, button.height) { button.place(12.dp.roundToPx(), 0) }
+                    },
+                )
+            }
+        }
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val style = MaterialTheme.typography.titleMedium

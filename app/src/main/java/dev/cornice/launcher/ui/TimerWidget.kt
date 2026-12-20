@@ -1,21 +1,26 @@
 package dev.cornice.launcher.ui
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,9 +44,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -52,10 +58,12 @@ import dev.cornice.launcher.R
 import dev.cornice.launcher.focus.FocusState
 import dev.cornice.launcher.focus.Phase
 import dev.cornice.launcher.focus.formatMinutes
-import dev.cornice.launcher.widgets.PlacedWidget
 import kotlinx.coroutines.delay
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Le onde dell'anello, tante quante le punte dell'orologio da cui nasce. */
@@ -174,8 +182,8 @@ private fun digits(diameter: Dp) = TextStyle(
 )
 
 /**
- * La pagina del timer. Ferma mostra le durate accanto all'orologio; in corso lascia il posto
- * all'anello, che sta sotto le pagine, e tiene solo il tasto per fermarlo.
+ * La pagina del timer da solo. Ferma mostra le durate accanto all'orologio; in corso lascia il
+ * posto all'anello in mezzo allo schermo, che sta sotto le pagine, e tiene solo la pressione lunga.
  */
 @Composable
 fun TimerPage(
@@ -184,76 +192,110 @@ fun TimerPage(
     morph: Float,
     ring: Dp,
     onStart: (Phase, Int) -> Unit,
-    onStop: () -> Unit,
-    actions: WidgetActions,
-    widget: PlacedWidget,
+    menu: List<MenuItem>,
     half: Modifier,
-    /** A tablet bloccato il timer funziona, ma i widget non si toccano. */
-    editable: Boolean,
 ) {
-    var menu by remember { mutableStateOf(false) }
-    val haptics = LocalHapticFeedback.current
-    val running = state.focus.running
-    val onMenu = if (!editable) Modifier else Modifier.pointerInput(Unit) {
-        detectTapGestures(onLongPress = {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            menu = true
-        })
-    }
-
-    @Composable
-    fun Menu() = DropdownMenu(
-        expanded = menu,
-        onDismissRequest = { menu = false },
-        shape = RoundedCornerShape(20.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-    ) {
-        DropdownMenuItem(text = { Text("Aggiungi un widget") }, onClick = {
-            menu = false
-            actions.openPicker()
-        })
-        DropdownMenuItem(text = { Text("Rimuovi") }, onClick = {
-            menu = false
-            actions.remove(widget)
-        })
-    }
-
     // Durante il passaggio si vedono tutti e due, ma risponde solo quello che vale adesso.
-    val start = { phase: Phase, minutes: Int -> if (!running) onStart(phase, minutes) }
     if (morph < 0.5f) {
-        Box(half.then(onMenu).alpha(1f - morph * 2f), contentAlignment = Alignment.Center) {
-            Column(
-                Modifier
-                    .widthIn(max = 360.dp)
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(CornerSize))
-                    .padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Text("Studio", style = MaterialTheme.typography.headlineMedium)
-                Button(onClick = { start(Phase.STUDY, 50) }, Modifier.fillMaxWidth()) { Text("50 minuti") }
-                FilledTonalButton(onClick = { start(Phase.STUDY, 25) }, Modifier.fillMaxWidth()) { Text("25 minuti") }
-                FilledTonalButton(onClick = { start(Phase.BREAK, 10) }, Modifier.fillMaxWidth()) { Text("Pausa da 10") }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    val style = MaterialTheme.typography.bodyLarge
-                    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-                    Text("Oggi: ${formatMinutes(state.todayMinutes)}", style = style, color = muted)
-                    Text("Ultimi 7 giorni: ${formatMinutes(state.weekMinutes)}", style = style, color = muted)
-                }
-            }
-            Menu()
+        WithMenu(menu, half.alpha(1f - morph * 2f)) {
+            TimerControls(state, onStart, Modifier.widthIn(max = 360.dp).fillMaxWidth(), fill = false)
         }
     }
-    if (running || morph > 0f) {
-        // L'anello è di un altro livello: qui c'è solo lo spazio che occupa, con il tasto dentro.
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(ring).then(onMenu), contentAlignment = Alignment.Center) {
-                FilledTonalButton(onClick = { if (running) onStop() }, modifier = Modifier.offset(y = ring * 0.29f).alpha(morph)) {
-                    Icon(painterResource(R.drawable.ic_stop), null, Modifier.size(18.dp))
-                    Text("Ferma", Modifier.padding(start = 8.dp))
+    if (state.focus.running || morph > 0f) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { WithMenu(menu, Modifier.size(ring)) { } }
+    }
+}
+
+/** A che altezza dell'anello sta il centro di "Ferma", sotto i numeri. */
+const val STOP_HEIGHT = 0.79f
+
+@Composable
+fun StopButton(onStop: () -> Unit, modifier: Modifier = Modifier) = FilledTonalButton(onStop, modifier) {
+    Icon(painterResource(R.drawable.ic_stop), null, Modifier.size(18.dp))
+    Text("Ferma", Modifier.padding(start = 8.dp))
+}
+
+/** Il tasto dell'anello: resta fermo mentre le pagine scorrono, e occupa solo lo spazio che si vede. */
+@Composable
+fun RingStop(
+    pager: PagerState,
+    /** Il centro del tasto, rispetto alla finestra. */
+    at: () -> Offset,
+    visible: Float,
+    onStop: () -> Unit,
+) {
+    val quick = with(LocalDensity.current) { 400.dp.toPx() }
+    val fling = remember(pager, quick) { PageFling(pager, quick) }
+    StopButton(
+        // Mentre compare o sparisce non risponde.
+        onStop = { if (visible > 0.5f) onStop() },
+        modifier = Modifier
+            .layout { measurable, constraints ->
+                val button = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                layout(button.width, button.height) {
+                    val place = at() - (coordinates?.positionInRoot() ?: Offset.Zero)
+                    button.place(
+                        (place.x - button.width / 2f).roundToInt(),
+                        (place.y - button.height / 2f).roundToInt(),
+                    )
                 }
-                Menu()
+            }
+            .graphicsLayer { alpha = visible }
+            // Sta sopra le pagine e ne ferma i gesti: uno scorrimento che parte da qui lo passa a loro.
+            .scrollable(pager, Orientation.Vertical, reverseDirection = true, flingBehavior = fling),
+    )
+}
+
+/**
+ * Porta a una pagina intera lo scorrimento partito dal tasto. Quello del pager non va bene: decide
+ * la direzione dai tocchi che ha visto lui, e questi non li vede.
+ */
+private class PageFling(private val pager: PagerState, private val quick: Float) : FlingBehavior {
+    override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+        val position = pager.currentPage + pager.currentPageOffsetFraction
+        val moved = position - pager.settledPage
+        val target = when {
+            initialVelocity > quick -> floor(position) + 1f
+            initialVelocity < -quick -> ceil(position) - 1f
+            moved > 0.25f -> ceil(position)
+            moved < -0.25f -> floor(position)
+            else -> pager.settledPage.toFloat()
+        }.coerceIn(0f, (pager.pageCount - 1).coerceAtLeast(0).toFloat())
+        val distance = (target - position) * pager.layoutInfo.pageSize
+        var done = 0f
+        animate(0f, distance, initialVelocity, spring(stiffness = Spring.StiffnessMediumLow)) { value, _ ->
+            // Un colpo forte non deve oltrepassare la pagina e tornare indietro.
+            val next = value.coerceIn(minOf(0f, distance), maxOf(0f, distance))
+            scrollBy(next - done)
+            done = next
+        }
+        return 0f
+    }
+}
+
+/** Le durate e i minuti fatti. Con [fill] riempie il riquadro, e se è basso si stringe. */
+@Composable
+fun TimerControls(state: PanelState, onStart: (Phase, Int) -> Unit, modifier: Modifier, fill: Boolean) {
+    val start = { phase: Phase, minutes: Int -> if (!state.focus.running) onStart(phase, minutes) }
+    BoxWithConstraints(
+        modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(CornerSize)),
+        contentAlignment = Alignment.Center,
+    ) {
+        val tight = fill && maxHeight < 310.dp * LocalDensity.current.fontScale
+        Column(
+            Modifier.widthIn(max = 360.dp).fillMaxWidth().padding(if (tight) 16.dp else if (fill) 20.dp else 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (tight) 4.dp else if (fill) 8.dp else 14.dp),
+        ) {
+            if (!tight) Text("Studio", style = MaterialTheme.typography.headlineMedium)
+            Button(onClick = { start(Phase.STUDY, 50) }, Modifier.fillMaxWidth()) { Text("50 minuti") }
+            FilledTonalButton(onClick = { start(Phase.STUDY, 25) }, Modifier.fillMaxWidth()) { Text("25 minuti") }
+            FilledTonalButton(onClick = { start(Phase.BREAK, 10) }, Modifier.fillMaxWidth()) { Text("Pausa da 10") }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                val style = MaterialTheme.typography.bodyLarge
+                val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                Text("Oggi: ${formatMinutes(state.todayMinutes)}", style = style, color = muted)
+                if (!tight) Text("Ultimi 7 giorni: ${formatMinutes(state.weekMinutes)}", style = style, color = muted)
             }
         }
     }

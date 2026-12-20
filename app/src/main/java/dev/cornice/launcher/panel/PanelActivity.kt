@@ -14,6 +14,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -117,6 +118,9 @@ class PanelActivity : ComponentActivity() {
             val alarms = remember { getSystemService(AlarmManager::class.java) }
             val seeds by WallpaperPalette.seeds.collectAsStateWithLifecycle()
 
+            // Prima si chiude l'elenco dei widget; solo dopo "indietro" esce dal pannello.
+            BackHandler(enabled = widgets.pickerOpen) { widgets.closePicker() }
+
             CorniceTheme(dark = true) {
                 PanelScreen(
                     PanelState(
@@ -134,7 +138,7 @@ class PanelActivity : ComponentActivity() {
                     onScreensaver = ::openScreensaverSettings,
                     onExit = ::finish,
                     widgets = PanelWidgets(
-                        list = widgets.widgets,
+                        pages = widgets.pages,
                         colors = seeds?.let(::systemColors),
                         unlocked = unlocked,
                         pickerOpen = widgets.pickerOpen,
@@ -142,7 +146,12 @@ class PanelActivity : ComponentActivity() {
                         actions = widgets.actions,
                         closePicker = widgets::closePicker,
                         unlock = ::unlock,
-                        addTimer = widgets::addTimer,
+                        added = widgets.added,
+                        addedSeen = widgets::addedSeen,
+                        addTo = widgets::openPickerFor,
+                        swap = widgets::swap,
+                        separate = widgets::separate,
+                        join = widgets::join,
                         startTimer = ::startTimer,
                         stopTimer = { FocusTimer.stop(this) },
                     ),
@@ -193,6 +202,12 @@ class PanelActivity : ComponentActivity() {
         if (sensorAllowed && OptionsStore.options.value.presence) PresenceService.start(this)
     }
 
+    /** Chi tocca il pannello c'è, anche se la fotocamera non lo vede. */
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        PresenceService.noteTouch()
+    }
+
     private fun openScreensaverSettings() {
         try {
             startActivity(Intent(Settings.ACTION_DREAM_SETTINGS))
@@ -221,9 +236,11 @@ class PanelActivity : ComponentActivity() {
         PresenceService.panelVisible = false
         widgets.stop()
         unregisterReceiver(onUnlocked)
-        // Al ritorno si ricontrolla: nel frattempo lo schermo può essersi spento e bloccato.
-        unlocked = false
+        val screenOn = getSystemService(PowerManager::class.java).isInteractive
+        // A schermo spento i widget spariscono subito. Coperto da un'altra schermata, per esempio la
+        // configurazione di un widget, si resta alla stessa pagina: al ritorno onStart ricontrolla.
+        if (!screenOn) unlocked = false
         // A schermo spento il servizio resta: decide lui se continuare. Se sei uscito, basta.
-        if (isFinishing || getSystemService(PowerManager::class.java).isInteractive) PresenceService.stop(this)
+        if (isFinishing || screenOn) PresenceService.stop(this)
     }
 }

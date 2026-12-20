@@ -1,6 +1,6 @@
 package dev.cornice.launcher.ui
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -45,19 +45,16 @@ fun Rail(
     modifier: Modifier = Modifier,
 ) {
     val time = now.toLocalTime()
-    Column(
-        modifier = modifier
-            .width(RailWidth)
-            .fillMaxHeight()
-            .padding(vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        FilledIconButton(onClick = onApps, modifier = Modifier.size(48.dp)) {
+    // Tre posti indipendenti: l'ora sta a metà dello sfondo, quanti che siano i tasti in fondo.
+    Box(modifier.width(RailWidth).fillMaxHeight().padding(top = EdgeWidth)) {
+        FilledIconButton(
+            onClick = onApps,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp).size(48.dp),
+        ) {
             Icon(painterResource(R.drawable.ic_apps), contentDescription = "Tutte le app")
         }
 
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 time.show("HH"),
                 fontSize = 30.sp,
@@ -84,7 +81,10 @@ fun Rail(
             )
         }
 
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             if (battery != null) {
                 BatteryLabel(battery)
                 Spacer(Modifier.height(8.dp))

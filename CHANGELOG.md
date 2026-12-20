@@ -2,6 +2,33 @@
 
 What changed in each published version. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Added
+
+- Up to four widgets on one page of the panel, sharing the space evenly, with swap, split and join.
+- Now playing widget for the panel, on the lock screen too, and for the home screen. You can place
+  it more than once. When the music app closes, the last track stays there, with a button to resume.
+  It needs notification access, which Android requires to see what other apps play; Cornice receives
+  no notifications.
+
+### Changed
+
+- App widgets in the panel fill their whole space, without the empty border Android adds.
+- The button that stops a study session belongs to the wavy ring: it stays still and is there on
+  every page. The panel's first page has one too.
+- The list of widgets closes with the back gesture, a button, or a tap outside.
+
+### Fixed
+
+- The clock in the left rail is centred, whatever buttons are below it.
+- Widgets on the home screen can sit in the right corners too, above and below the study column.
+- One moving frame now and then, such as camera noise in a dark room, kept the screen on forever.
+  The sensor now wants a face in two frames in a row or movement that lasts, and movement alone
+  counts for ten minutes.
+- A widget added next to another one ended up on the last page when Android closed the panel
+  during its setup.
+
 ## 0.5.0
 
 ### Added

@@ -70,7 +70,10 @@ class PresenceService : LifecycleService() {
     private var cameraProvider: ProcessCameraProvider? = null
 
     private val motion = MotionDetector()
-    private val tracker = PresenceTracker(startedAt = SystemClock.elapsedRealtime())
+    /** Solo cambi di stato, mai immagini: il log deve dire se è stato un volto o un movimento. */
+    private val tracker = PresenceTracker(startedAt = SystemClock.elapsedRealtime()) {
+        Log.i(TAG, "$it, luce ${motion.brightness}")
+    }
     @Volatile private var lastFrame = 0L
     private var running = false
     private val main = Handler(Looper.getMainLooper())
@@ -87,6 +90,7 @@ class PresenceService : LifecycleService() {
             if (cameraProvider != null && now - lastFrame > STALL_MS) {
                 Log.w(TAG, "Nessun fotogramma: riapro la fotocamera")
                 lastFrame = now
+                worker.execute { _present.value = tracker.check(now) }
                 cameraProvider?.unbindAll()
                 bindCamera()
             }
@@ -127,7 +131,10 @@ class PresenceService : LifecycleService() {
                     main.removeCallbacks(batteryLimit)
                     main.removeCallbacks(leaveIfHidden)
                     main.postDelayed(leaveIfHidden, HIDDEN_GRACE_MS)
-                    worker.execute { tracker.onScreenOn(SystemClock.elapsedRealtime()) }
+                    worker.execute {
+                        motion.reset()
+                        tracker.onScreenOn(SystemClock.elapsedRealtime())
+                    }
                 }
             }
         }
@@ -211,6 +218,7 @@ class PresenceService : LifecycleService() {
                     )
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
+                worker.execute { motion.reset() }
                 analysis.setAnalyzer(worker, ::analyze)
                 provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
             } catch (e: Exception) {
@@ -224,7 +232,9 @@ class PresenceService : LifecycleService() {
     private fun analyze(frame: ImageProxy) {
         val now = SystemClock.elapsedRealtime()
         val image = frame.image
-        if (image == null || now - lastFrame < if (power.isInteractive) FRAME_INTERVAL_MS else DARK_INTERVAL_MS) {
+        // Al buio un primo volto si conferma subito, così il risveglio resta sotto i 3 secondi.
+        val interval = if (power.isInteractive || tracker.faceToConfirm) FRAME_INTERVAL_MS else DARK_INTERVAL_MS
+        if (image == null || now - lastFrame < interval) {
             frame.close()
             return
         }
@@ -237,6 +247,7 @@ class PresenceService : LifecycleService() {
             .addOnCompleteListener(worker) { task ->
                 val face = task.isSuccessful && task.result.isNotEmpty()
                 frame.close()
+                tracker.onTouch(lastTouch)
                 val result = tracker.onFrame(now, face, moved, power.isInteractive)
                 _present.value = result.present
                 if (result.wake) wakeScreen()
@@ -289,6 +300,15 @@ class PresenceService : LifecycleService() {
         /** Lo aggiorna [PanelActivity]: la fotocamera serve solo a pannello aperto. */
         @Volatile
         var panelVisible = false
+
+        /** Ultimo tocco sul pannello. Lo legge il worker al fotogramma dopo, senza svegliarlo apposta. */
+        @Volatile
+        private var lastTouch = 0L
+
+        fun noteTouch() {
+            lastTouch = SystemClock.elapsedRealtime()
+        }
+
         private val _present = MutableStateFlow(false)
         val present: StateFlow<Boolean> = _present.asStateFlow()
 

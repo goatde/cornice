@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.ActivityOptions
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -34,7 +35,7 @@ private const val RECONFIGURE = 2
  */
 class WidgetController(
     private val activity: ComponentActivity,
-    hostId: Int,
+    private val hostId: Int,
     prefsName: String,
     /** Tre codici a partire da questo, diversi per ogni gruppo della stessa Activity. */
     private val requestBase: Int,
@@ -43,6 +44,9 @@ class WidgetController(
     private val manager = AppWidgetManager.getInstance(activity)
     private val host = CorniceWidgetHost(activity.applicationContext, hostId)
     private val pendingKey = "pendingWidget$hostId"
+    private val cellsKey = "pendingCells$hostId"
+    private val queueKey = "restoreQueue$hostId"
+    private val restoringKey = "restoring$hostId"
 
     var widgets by mutableStateOf(store.load())
         private set
@@ -58,17 +62,38 @@ class WidgetController(
     /** Quando la coda del ripristino è finita. */
     var onRestored: () -> Unit = {}
 
-    /** Il widget in attesa del permesso o della configurazione: sopravvive alla rotazione. */
+    /** Il widget appena aggiunto, finché il pannello non ha mostrato la sua pagina. */
+    var added by mutableStateOf<Int?>(null)
+        private set
+
+    /**
+     * Il widget in attesa del permesso o della configurazione, e il posto scelto per lui. Mentre si
+     * vedono quelle schermate Android può chiudere l'Activity: tutto questo va in [saveState].
+     */
     private var pending = AppWidgetManager.INVALID_APPWIDGET_ID
     private var pendingCells: Cells? = null
 
     /** I widget da ricreare dopo un ripristino, uno alla volta: alcuni chiedono permesso o account. */
-    private val queue = ArrayDeque<Pair<AppWidgetProviderInfo, Cells?>>()
+    private val queue = ArrayDeque<SavedWidget>()
     private var restoring = false
+
+    /** Con un ripristino a metà i widget sono solo una parte di quelli del file. */
+    val busy get() = restoring || queue.isNotEmpty()
 
     val actions = WidgetActions(
         openPicker = ::openPicker,
-        add = { add(it.info, null) },
+        add = { choice ->
+            // Mentre l'elenco si chiude un secondo tocco arriva ancora.
+            if (pickerOpen) {
+                // Le celle scritte solo quando si aggiunge a una pagina: prima, "in fondo" basta da sé.
+                val cells = target?.let { page ->
+                    save(flatten(pages))
+                    pages.getOrNull(page)?.takeIf { it.size < PAGE_LIMIT }?.let { Cells(page, it.size, 1, 1) }
+                }
+                add(choice.info, cells)
+            }
+        },
+        addBuiltIn = { kind -> if (pickerOpen) addBuiltIn(kind) },
         remove = { discard(it.id) },
         move = ::move,
         reconfigure = { configure(it.id, reconfigure = true) },
@@ -82,10 +107,20 @@ class WidgetController(
     )
 
     fun restoreState(saved: Bundle?) {
-        pending = saved?.getInt(pendingKey, pending) ?: pending
+        if (saved == null) return
+        pending = saved.getInt(pendingKey, pending)
+        pendingCells = saved.getString(cellsKey)?.let(::parseCells)
+        queue.clear()
+        saved.getStringArrayList(queueKey)?.mapNotNullTo(queue, ::decodeSaved)
+        restoring = saved.getBoolean(restoringKey)
     }
 
-    fun saveState(out: Bundle) = out.putInt(pendingKey, pending)
+    fun saveState(out: Bundle) {
+        out.putInt(pendingKey, pending)
+        out.putString(cellsKey, pendingCells?.let(::formatCells))
+        out.putStringArrayList(queueKey, queue.mapTo(ArrayList(), ::encodeSaved))
+        out.putBoolean(restoringKey, restoring)
+    }
 
     fun start() = host.startListening()
 
@@ -93,13 +128,14 @@ class WidgetController(
 
     /** Toglie i widget di app disinstallate e gli id rimasti a metà di un'aggiunta annullata. */
     fun cleanUp() {
-        widgets.filter { it.id != TIMER_WIDGET && manager.getAppWidgetInfo(it.id) == null }.forEach { discard(it.id) }
+        widgets.filter { !it.isBuiltIn() && manager.getAppWidgetInfo(it.id) == null }.forEach { discard(it.id) }
         val placed = widgets.map { it.id }.toSet()
         host.appWidgetIds.filter { it !in placed && it != pending }.forEach(host::deleteAppWidgetId)
     }
 
     fun openPicker() {
         beforeOpen()
+        target = null
         pickerOpen = true
         activity.lifecycleScope.launch { choices = withContext(Dispatchers.IO) { loadChoices() } }
     }
@@ -127,47 +163,82 @@ class WidgetController(
     }
 
     private fun providerOf(widget: PlacedWidget): String? =
-        if (widget.id == TIMER_WIDGET) TIMER_PROVIDER
-        else manager.getAppWidgetInfo(widget.id)?.provider?.flattenToString()
+        BUILT_IN[builtInKind(widget.id)] ?: manager.getAppWidgetInfo(widget.id)?.provider?.flattenToString()
 
-    /** Il timer di studio non chiede permessi né configurazione. */
-    fun addTimer() {
-        closePicker()
-        if (widgets.none { it.id == TIMER_WIDGET }) save(widgets + PlacedWidget(TIMER_WIDGET, null))
+    /** Le pagine del pannello. La Home non le usa: lì le celle sono posti sulla griglia. */
+    val pages: List<List<PlacedWidget>> get() = pagesOf(widgets)
+
+    /** La pagina a cui aggiungere il prossimo widget scelto, null per una nuova. */
+    private var target: Int? = null
+
+    fun openPickerFor(page: Int) {
+        openPicker()
+        target = page
     }
 
-    /** Ricrea i widget di un file; quelli già presenti non si duplicano, quelli di app mancanti si saltano. */
-    fun restore(saved: List<SavedWidget>) {
+    /** I widget di Cornice non chiedono permessi né configurazione. */
+    private fun addBuiltIn(kind: Int) {
+        closePicker()
+        val widget = newBuiltIn(kind, null) ?: return
+        // Senza una pagina scelta niente celle: nella Home quelle degli altri sono posti sulla griglia.
+        save(if (target == null) widgets + widget else flatten(pages.adding(widget, target)))
+        added = widget.id
+    }
+
+    /** null se non ce ne possono stare altri; il timer sta solo nel pannello. */
+    private fun newBuiltIn(kind: Int, cells: Cells?): PlacedWidget? {
+        if (kind == TIMER_WIDGET && hostId == HOME_HOST) return null
+        return freeBuiltInId(kind, widgets.map { it.id })?.let { PlacedWidget(it, cells) }
+    }
+
+    /** Il pannello ha mostrato la pagina del widget appena aggiunto. */
+    fun addedSeen() {
+        added = null
+    }
+
+    fun swap(a: Int, b: Int) = save(flatten(pages.swapping(a, b)))
+
+    fun separate(id: Int) = save(flatten(pages.separating(id)))
+
+    fun join(id: Int) = save(flatten(pages.joining(id)))
+
+    /**
+     * Mette in coda i widget di un file, da creare con [continueRestore]. Quelli già presenti non si
+     * duplicano.
+     */
+    fun prepareRestore(saved: List<SavedWidget>) {
         widgets = store.load()
-        val installed = manager.getInstalledProvidersForProfile(Process.myUserHandle())
-            .associateBy { it.provider.flattenToString() }
-        val present = widgets.mapNotNull(::providerOf)
-            .toMutableList()
+        // Se ci sono già dei widget, i posti salvati potrebbero essere occupati.
         val empty = widgets.isEmpty()
         queue.clear()
-        saved.forEach { item ->
-            if (item.provider == TIMER_PROVIDER) {
-                addTimer()
-            } else if (!present.remove(item.provider)) {
-                val info = installed[item.provider] ?: return@forEach
-                // Se ci sono già dei widget, i posti salvati potrebbero essere occupati.
-                queue.addLast(info to item.cells.takeIf { empty })
-            }
-        }
+        missing(saved, widgets.mapNotNull(::providerOf)).mapTo(queue) { if (empty) it else it.copy(cells = null) }
+    }
+
+    fun continueRestore() {
+        // L'altra Activity può averli cambiati mentre la coda aspettava.
+        widgets = store.load()
         restoring = true
         next()
     }
 
     private fun next() {
-        if (pending != AppWidgetManager.INVALID_APPWIDGET_ID) return
-        val (info, cells) = queue.removeFirstOrNull() ?: run {
-            if (restoring) {
-                restoring = false
-                onRestored()
-            }
-            return
+        while (pending == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            val item = queue.removeFirstOrNull() ?: break
+            val kind = BUILT_IN.entries.find { it.value == item.provider }?.key
+            // I widget di app mancanti si saltano.
+            if (kind != null) newBuiltIn(kind, item.cells)?.let { save(widgets + it) }
+            else installed(item.provider)?.let { add(it, item.cells) }
         }
-        add(info, cells)
+        if (pending == AppWidgetManager.INVALID_APPWIDGET_ID && restoring) {
+            restoring = false
+            onRestored()
+        }
+    }
+
+    private fun installed(provider: String): AppWidgetProviderInfo? {
+        val component = ComponentName.unflattenFromString(provider) ?: return null
+        return manager.getInstalledProvidersForPackage(component.packageName, Process.myUserHandle())
+            .find { it.provider == component }
     }
 
     private fun add(info: AppWidgetProviderInfo, cells: Cells?) {
@@ -237,6 +308,8 @@ class WidgetController(
     private fun place(id: Int) {
         pending = AppWidgetManager.INVALID_APPWIDGET_ID
         if (widgets.none { it.id == id }) save(widgets + PlacedWidget(id, pendingCells))
+        pendingCells = null
+        added = id
         next()
     }
 
@@ -247,7 +320,7 @@ class WidgetController(
         val wasPending = id == pending
         if (wasPending) pending = AppWidgetManager.INVALID_APPWIDGET_ID
         save(widgets.filterNot { it.id == id })
-        if (id != TIMER_WIDGET) host.deleteAppWidgetId(id)
+        if (builtInKind(id) == null) host.deleteAppWidgetId(id)
         // Un widget annullato durante il ripristino non ferma gli altri.
         if (wasPending) next()
     }

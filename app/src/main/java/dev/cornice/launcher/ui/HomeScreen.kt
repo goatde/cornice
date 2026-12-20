@@ -36,14 +36,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import android.util.SparseIntArray
 import dev.cornice.launcher.apps.AppEntry
+import dev.cornice.launcher.widgets.MEDIA_WIDGET
 import dev.cornice.launcher.widgets.PlacedWidget
 import dev.cornice.launcher.focus.FocusState
 import dev.cornice.launcher.focus.Phase
@@ -99,6 +102,9 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
             val roomy = maxWidth > 900.dp
             val widgetBounds = remember { mutableStateMapOf<Int, Rect>() }
             var origin by remember { mutableStateOf(Offset.Zero) }
+            var cardSize by remember { mutableStateOf<IntSize?>(null) }
+            var dockSize by remember { mutableStateOf<IntSize?>(null) }
+            val showStudy = state.settings.options.showStudy
             val clear = !state.drawerOpen && !state.wallpapers.open && !state.widgetPickerOpen && !state.settings.open
             val currentClear by rememberUpdatedState(clear)
             val currentSettings by rememberUpdatedState(state.settings.open)
@@ -146,14 +152,22 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                     state.widgetColors,
                     actions.widgets,
                     onBounds = { id, bounds -> if (bounds == null) widgetBounds.remove(id) else widgetBounds[id] = bounds },
-                    // Tutta l'area tranne la colonna dello studio e la striscia del dock.
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 20.dp, top = 20.dp, end = if (roomy) 260.dp else 20.dp, bottom = 104.dp),
+                    side = if (roomy) 240.dp else 0.dp,
+                    // I posti sopra e sotto lo studio, e ai lati del dock, sono liberi come gli altri.
+                    keep = remember(cardSize, dockSize, showStudy) {
+                        val dock = dockSize
+                        val card = cardSize
+                        if (dock == null || (showStudy && card == null)) null
+                        else listOfNotNull(
+                            Keep(dock, Alignment.BottomCenter),
+                            card?.takeIf { showStudy }?.let { Keep(it, Alignment.CenterEnd) },
+                        )
+                    },
+                    modifier = Modifier.fillMaxSize(),
                 )
 
                 AnimatedVisibility(
-                    visible = clear && state.settings.options.showStudy,
+                    visible = clear && showStudy,
                     modifier = Modifier.align(Alignment.CenterEnd),
                     enter = slideInHorizontally { it },
                     exit = slideOutHorizontally { it },
@@ -163,6 +177,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                         todayMinutes = state.todayMinutes,
                         onStart = actions.startFocus,
                         onStop = actions.stopFocus,
+                        modifier = Modifier.onSizeChanged { cardSize = it },
                     )
                 }
 
@@ -179,7 +194,12 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                     enter = slideInVertically { it },
                     exit = slideOutVertically { it },
                 ) {
-                    Dock(state.dock, actions.app, onApps = actions.openDrawer)
+                    Dock(
+                        state.dock,
+                        actions.app,
+                        onApps = actions.openDrawer,
+                        modifier = Modifier.onSizeChanged { dockSize = it },
+                    )
                 }
 
                 AnimatedVisibility(
@@ -197,6 +217,9 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                             .fillMaxWidth()
                             .fillMaxHeight(0.82f)
                             .pointerInput(Unit) { detectTapGestures { } },
+                        onClose = actions.closePanels,
+                        // Il timer no: nella Home c'è già la colonna dello studio.
+                        builtIn = listOf(MEDIA_WIDGET),
                     )
                 }
 
