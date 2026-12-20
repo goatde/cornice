@@ -3,6 +3,7 @@ package dev.cornice.launcher.apps
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.pm.LauncherApps
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -68,9 +69,10 @@ class AppRepository(private val context: Context) {
             .distinctBy { it.key }
             .sortedBy { it.searchKey }
 
-    fun launch(app: AppEntry) {
+    /** Con [options] si sceglie in che finestra aprirla. */
+    fun launch(app: AppEntry, options: Bundle? = null) {
         try {
-            launcherApps.startMainActivity(app.component, user, null, null)
+            launcherApps.startMainActivity(app.component, user, null, options)
         } catch (_: ActivityNotFoundException) {
         } catch (_: SecurityException) {
         }
@@ -86,6 +88,9 @@ class AppRepository(private val context: Context) {
     var themedIcons: Boolean
         get() = prefs.getBoolean("themed", true)
         set(value) = prefs.edit { putBoolean("themed", value) }
+
+    /** I workspace non si ricordano più: toglie quelli salvati dalle prime build. */
+    fun forgetWorkspaces() = prefs.edit { remove("workspaces") }
 
     fun saveDock(keys: List<String>) = prefs.edit { putString("items", keys.joinToString("\n")) }
 }

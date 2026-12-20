@@ -213,6 +213,7 @@ private fun AppTile(
             shape = RoundedCornerShape(20.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         ) {
+            ReportMenuFocus()
             DropdownMenuItem(
                 text = { Text(if (pinned) "Togli dal dock" else "Metti nel dock") },
                 onClick = {

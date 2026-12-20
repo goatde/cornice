@@ -37,14 +37,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.CompositingStrategy
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -76,17 +81,35 @@ private const val WAVE_MS = 6_000L
 /** Circa 30 disegni al secondo: l'onda è lenta, e il pannello resta acceso per ore. */
 private const val FRAME_PAUSE_MS = 24L
 
+/** Il punto del bordo ondulato a [degrees] gradi contati dall'alto in senso orario. */
+private fun wavePoint(center: Offset, radius: Float, rotation: Float, degrees: Float): Offset {
+    val r = radius * (1f - WAVE_HEIGHT + WAVE_HEIGHT * cos((degrees - rotation) * WAVES * PI.toFloat() / 180f))
+    val angle = (degrees - 90f) * PI.toFloat() / 180f
+    return Offset(center.x + r * cos(angle), center.y + r * sin(angle))
+}
+
 /** Un tratto del bordo ondulato, da [from] a [to] gradi contati dall'alto in senso orario. */
 private fun Path.wave(center: Offset, radius: Float, rotation: Float, from: Float = 0f, to: Float = 360f) {
     val steps = ((to - from) * 1.25f).toInt().coerceAtLeast(2)
     for (i in 0..steps) {
-        val degrees = from + (to - from) * i / steps
-        val r = radius * (1f - WAVE_HEIGHT + WAVE_HEIGHT * cos((degrees - rotation) * WAVES * PI.toFloat() / 180f))
-        val angle = (degrees - 90f) * PI.toFloat() / 180f
-        val x = center.x + r * cos(angle)
-        val y = center.y + r * sin(angle)
-        if (i == 0) moveTo(x, y) else lineTo(x, y)
+        val point = wavePoint(center, radius, rotation, from + (to - from) * i / steps)
+        if (i == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
     }
+}
+
+/** Ogni quanti gradi l'arco cambia il pezzo che sta in memoria: il resto lo fanno i due capi. */
+private const val CELL = 5f
+
+/**
+ * L'anello fermo, per le ore in cui il timer va: bordo e arco stanno in due livelli disegnati una volta
+ * sola, che a ogni fotogramma si girano soltanto. Si ridisegnano i due capi dell'arco, pochi gradi l'uno.
+ */
+private class RingCache {
+    var size = Size.Zero
+    var colors = Color.Unspecified to Color.Unspecified
+    /** Il pezzo d'arco nel livello, in gradi del bordo fermo; null se è da ridisegnare. */
+    var cells: Pair<Float, Float>? = null
+    val path = Path()
 }
 
 /**
@@ -118,20 +141,57 @@ fun TimerRing(now: Long, diameter: Dp, focus: FocusState, hollow: Float, modifie
     val minute = now.toLocalTime().minute
     val fill = remember { Path() }
     val arc = remember { Path() }
+    val cache = remember { RingCache() }
+    val ringLayer = rememberGraphicsLayer()
+    val arcLayer = rememberGraphicsLayer()
     Box(modifier.size(diameter), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
+        // Un livello suo: a ogni fotogramma si ridisegna solo l'anello, non il resto della pagina.
+        Canvas(Modifier.fillMaxSize().graphicsLayer()) {
             // A foro chiuso combacia con l'orologio, che gira di 6 gradi al minuto.
             val rotation = minute * 6f + travel * hollow
             val width = size.minDimension * 0.032f * hollow
             val radius = (size.minDimension - width) / 2f
-            drawFace(fill, radius, rotation, hollow, colors.primaryContainer)
-            fill.rewind()
-            fill.wave(center, radius, rotation)
-            fill.close()
             val stroke = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            drawPath(fill, colors.primaryContainer, style = stroke)
             val sweep = 360f * session.progress(if (focus.running) System.currentTimeMillis() else time)
-            if (sweep > 0f) {
+            // Angoli dell'arco sul bordo fermo, e il pezzo intero di celle che sta tra i due.
+            val from = ceil(-rotation / CELL) * CELL
+            val to = floor((sweep - rotation) / CELL) * CELL
+            val layered = hollow == 1f && sweep > 0f && to > from
+            if (hollow == 1f) {
+                val pair = colors.primaryContainer to colors.primary
+                if (cache.size != size || cache.colors != pair) {
+                    cache.size = size
+                    cache.colors = pair
+                    cache.cells = null
+                    cache.path.rewind()
+                    cache.path.wave(center, radius, 0f)
+                    cache.path.close()
+                    ringLayer.compositingStrategy = CompositingStrategy.Offscreen
+                    ringLayer.record { drawPath(cache.path, pair.first, style = stroke) }
+                }
+                rotate(rotation, center) { drawLayer(ringLayer) }
+            } else {
+                drawFace(fill, radius, rotation, hollow, colors.primaryContainer)
+                fill.rewind()
+                fill.wave(center, radius, rotation)
+                fill.close()
+                drawPath(fill, colors.primaryContainer, style = stroke)
+            }
+            if (layered) {
+                if (cache.cells != from to to) {
+                    cache.cells = from to to
+                    arc.rewind()
+                    arc.wave(center, radius, 0f, from, to)
+                    arcLayer.compositingStrategy = CompositingStrategy.Offscreen
+                    arcLayer.record { drawPath(arc, colors.primary, style = stroke) }
+                }
+                rotate(rotation, center) { drawLayer(arcLayer) }
+                // I due capi, dall'alto al primo pezzo e dall'ultimo alla fine del tempo.
+                arc.rewind()
+                arc.wave(center, radius, rotation, 0f, from + rotation)
+                arc.wave(center, radius, rotation, to + rotation, sweep)
+                drawPath(arc, colors.primary, style = stroke)
+            } else if (sweep > 0f) {
                 arc.rewind()
                 arc.wave(center, radius, rotation, to = sweep)
                 drawPath(arc, colors.primary, alpha = hollow, style = stroke)

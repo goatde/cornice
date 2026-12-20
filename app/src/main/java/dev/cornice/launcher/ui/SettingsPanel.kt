@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.cornice.launcher.config.Options
 import dev.cornice.launcher.focus.StudyLog
+import dev.cornice.launcher.tiling.ShellState
 import dev.cornice.launcher.focus.formatMinutes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -54,6 +55,14 @@ class SettingsState(
     val sensorNote: String?,
     /** L'esito dell'ultimo ripristino della configurazione. */
     val message: String?,
+    /** Se il tablet sa aprire le app in finestre libere. */
+    val canTile: Boolean,
+    /** Se Cornice può mostrarsi sopra le altre app. */
+    val overApps: Boolean,
+    /** Se il servizio che preme Home è attivo. */
+    val homeKey: Boolean,
+    /** Dove sta Shizuku, per le finestre che si spostano. */
+    val shell: ShellState,
 )
 
 class SettingsActions(
@@ -63,6 +72,12 @@ class SettingsActions(
     val openWallpapers: () -> Unit,
     /** Apre il selettore di file nella cartella della configurazione. */
     val restoreConfig: () -> Unit,
+    /** Apre la pagina di Android con il permesso di stare sopra le altre app. */
+    val allowOverApps: () -> Unit,
+    /** Chiede a Shizuku il permesso, con il suo dialogo. */
+    val allowShell: () -> Unit,
+    /** Apre la pagina Accessibilità di Android. */
+    val allowHomeKey: () -> Unit,
 )
 
 /** Le impostazioni di Cornice, che scendono dal bordo in alto. */
@@ -82,6 +97,7 @@ fun SettingsPanel(state: SettingsState, today: LocalDate, actions: SettingsActio
                         Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
                             LookCard(state, actions)
                             BackupCard(state, actions)
+                            if (state.canTile) BetaCard(state, actions)
                         }
                         Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
                             SensorCard(state, actions)
@@ -93,6 +109,7 @@ fun SettingsPanel(state: SettingsState, today: LocalDate, actions: SettingsActio
                     SensorCard(state, actions)
                     SystemCard(state.battery)
                     BackupCard(state, actions)
+                    if (state.canTile) BetaCard(state, actions)
                 }
             }
         }
@@ -164,6 +181,50 @@ private fun LookCard(state: SettingsState, actions: SettingsActions) = Section("
         actions.change(options.copy(showStudy = it))
     }
     FilledTonalButton(onClick = actions.openWallpapers) { Text("Scegli lo sfondo") }
+}
+
+@Composable
+private fun BetaCard(state: SettingsState, actions: SettingsActions) = Section("Sperimentale") {
+    val options = state.options
+    Toggle("App affiancate", "Fino a 3 app per workspace, con i pallini nella barra", options.tiling) {
+        actions.change(options.copy(tiling = it, separateWorkspaces = it && options.separateWorkspaces))
+    }
+    if (options.tiling) Muted("Tieni premuto un pallino per togliere un'app. Alcune app si adattano male alle finestre piccole.")
+    if (options.tiling && !state.overApps) {
+        Muted("Per aprire l'elenco sopra le app serve il permesso di Android.")
+        FilledTonalButton(onClick = actions.allowOverApps) { Text("Consenti") }
+    }
+    if (options.tiling) {
+        Toggle("Finestre con Shizuku", "Riquadri che seguono il numero di app. Cambiando workspace le app di quello che lasci si chiudono, e tornando si riaprono", options.shizukuWindows) {
+            actions.change(options.copy(shizukuWindows = it))
+        }
+        if (options.shizukuWindows) ShellStatus(state.shell, actions)
+        Toggle("Workspace separati", "Senza Shizuku: cambiando workspace, le finestre degli altri si riducono", options.separateWorkspaces) {
+            actions.change(options.copy(separateWorkspaces = it))
+        }
+        if (options.separateWorkspaces && options.shizukuWindows && state.shell == ShellState.Ready) {
+            Muted("Con Shizuku attivo le app degli altri workspace si chiudono: l'accessibilità non serve.")
+        } else if (options.separateWorkspaces && !state.homeKey) {
+            Muted("Non ancora attivo: in Accessibilità accendi Cornice. Serve solo a premere il tasto Home.")
+            FilledTonalButton(onClick = actions.allowHomeKey) { Text("Apri Accessibilità") }
+        }
+    }
+}
+
+/** Una riga onesta: senza Shizuku attivo le finestre si comportano come prima. */
+@Composable
+private fun ShellStatus(shell: ShellState, actions: SettingsActions) {
+    when (shell) {
+        ShellState.Missing -> Muted("Shizuku non è installato: le finestre restano nei posti fissi.")
+        ShellState.Stopped -> Muted("Shizuku non è avviato (dopo ogni riavvio va riavviato): le finestre restano nei posti fissi.")
+        ShellState.Permission -> {
+            Muted("Shizuku è avviato, manca il permesso per Cornice.")
+            FilledTonalButton(onClick = actions.allowShell) { Text("Dai il permesso") }
+        }
+        ShellState.Denied -> Muted("Permesso negato: consentilo a Cornice dall'app Shizuku.")
+        ShellState.Starting -> Muted("Shizuku: avvio in corso…")
+        ShellState.Ready -> Muted("Shizuku attivo.")
+    }
 }
 
 @Composable

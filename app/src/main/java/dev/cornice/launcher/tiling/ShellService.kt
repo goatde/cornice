@@ -1,0 +1,84 @@
+package dev.cornice.launcher.tiling
+
+import android.content.ComponentName
+import android.content.Intent
+import android.graphics.Rect
+import kotlin.system.exitProcess
+
+/** Come `am task resize`: la finestra resta viva e si ridisegna. */
+private const val RESIZE_MODE_PRESERVE_WINDOW = 1
+
+/**
+ * Gira nel processo che Shizuku avvia come utente shell, fuori da Cornice: qui le API nascoste di Android
+ * si chiamano con la riflessione senza blocchi. Riceve solo numeri; i comandi li sceglie lui.
+ */
+class ShellService : IShellWindows.Stub() {
+    private val api by lazy { Class.forName("android.app.IActivityTaskManager") }
+    private val tasksService: Any by lazy {
+        Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)!!
+    }
+
+    override fun destroy() = exitProcess(0)
+
+    override fun tasks(): Array<String> = shielded {
+        // La firma cambia tra le versioni di Android: il primo intero è quanti, gli altri il display (-1, tutti).
+        val get = api.methods.filter { it.name == "getTasks" }.maxBy { it.parameterCount }
+        var ints = 0
+        val args = get.parameterTypes.map<Class<*>, Any?> {
+            when (it) {
+                Int::class.javaPrimitiveType -> if (ints++ == 0) 100 else -1
+                Boolean::class.javaPrimitiveType -> false
+                else -> null
+            }
+        }
+        val list = get.invoke(tasksService, *args.toTypedArray()) as List<*>
+        list.mapNotNull { it?.let(::describe)?.line() }.toTypedArray()
+    }
+
+    /**
+     * Un errore torna a Cornice come IllegalStateException, che il binder sa portare: un elenco vuoto
+     * vorrebbe dire "tutte le finestre chiuse".
+     */
+    private inline fun <T> shielded(block: () -> T): T = try {
+        block()
+    } catch (e: Exception) {
+        throw IllegalStateException(e.toString())
+    }
+
+    private fun describe(info: Any): ShellTask? {
+        fun field(name: String): Any? = runCatching { find(info.javaClass, name).get(info) }.getOrNull()
+        val component = (field("baseIntent") as? Intent)?.component
+            ?: field("baseActivity") as? ComponentName
+            ?: field("topActivity") as? ComponentName
+            ?: return null
+        val window = field("configuration")?.let { config -> runCatching { find(config.javaClass, "windowConfiguration").get(config) }.getOrNull() }
+        val mode = window?.let { runCatching { it.javaClass.getMethod("getWindowingMode").invoke(it) as Int }.getOrNull() } ?: 0
+        val bounds = window?.let { runCatching { it.javaClass.getMethod("getBounds").invoke(it) as Rect }.getOrNull() } ?: Rect()
+        return ShellTask(
+            id = field("taskId") as? Int ?: return null,
+            mode = mode,
+            visible = field("isVisible") as? Boolean ?: true,
+            bounds = Tile(bounds.left, bounds.top, bounds.right, bounds.bottom),
+            component = component.flattenToString(),
+        )
+    }
+
+    private fun find(type: Class<*>, name: String): java.lang.reflect.Field {
+        var current: Class<*>? = type
+        while (current != null) {
+            runCatching { return current.getDeclaredField(name).apply { isAccessible = true } }
+            current = current.superclass
+        }
+        throw NoSuchFieldException(name)
+    }
+
+    override fun resize(taskId: Int, left: Int, top: Int, right: Int, bottom: Int): Boolean = shielded {
+        if (right <= left || bottom <= top) return false
+        val resize = api.getMethod("resizeTask", Int::class.javaPrimitiveType, Rect::class.java, Int::class.javaPrimitiveType)
+        resize.invoke(tasksService, taskId, Rect(left, top, right, bottom), RESIZE_MODE_PRESERVE_WINDOW) as? Boolean ?: true
+    }
+
+    override fun close(taskId: Int): Boolean = shielded {
+        api.getMethod("removeTask", Int::class.javaPrimitiveType).invoke(tasksService, taskId) as? Boolean ?: false
+    }
+}

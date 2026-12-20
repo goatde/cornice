@@ -8,6 +8,7 @@ camera = "1.7.0"
 core = "1.19.1"
 mlkitFace = "16.1.7"
 junit = "4.13.2"
+shizuku = "13.1.5"
 
 [libraries]
 core-ktx = { module = "androidx.core:core-ktx", version.ref = "core" }
@@ -23,6 +24,8 @@ camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "cam
 camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camera" }
 mlkit-face = { module = "com.google.mlkit:face-detection", version.ref = "mlkitFace" }
 junit = { module = "junit:junit", version.ref = "junit" }
+shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }
+shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

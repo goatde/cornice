@@ -5,6 +5,8 @@ import android.app.WallpaperManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,6 +15,20 @@ import androidx.lifecycle.viewModelScope
 import dev.cornice.launcher.apps.AppEntry
 import dev.cornice.launcher.apps.AppRepository
 import dev.cornice.launcher.focus.FocusTimer
+import dev.cornice.launcher.tiling.Frame
+import dev.cornice.launcher.tiling.FreeWindows
+import dev.cornice.launcher.tiling.HomeKey
+import dev.cornice.launcher.tiling.OwnPresses
+import dev.cornice.launcher.tiling.Shell
+import dev.cornice.launcher.tiling.ShellTask
+import dev.cornice.launcher.tiling.Tile
+import dev.cornice.launcher.tiling.Workspaces
+import dev.cornice.launcher.tiling.link
+import dev.cornice.launcher.tiling.moves
+import dev.cornice.launcher.tiling.Shift
+import dev.cornice.launcher.tiling.floorOf
+import dev.cornice.launcher.tiling.taskFor
+import dev.cornice.launcher.tiling.toClose
 import dev.cornice.launcher.ui.WallpaperState
 import dev.cornice.launcher.wallpaper.Wallpaper
 import dev.cornice.launcher.wallpaper.WallpaperPalette
@@ -24,18 +40,70 @@ import dev.cornice.launcher.config.ConfigFile
 import dev.cornice.launcher.config.HomeConfig
 import dev.cornice.launcher.config.OptionsStore
 import dev.cornice.launcher.config.SavedWidget
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 const val DOCK_LIMIT = 7
+
+/**
+ * Tra l'avvio di una finestra e il successivo: One UI può disegnare fuori posto quelle avviate durante
+ * l'animazione di un'altra. È una pausa perché nessun segnale dice quando finisce:
+ * onTopResumedActivityChanged scatta circa 100 ms dopo l'avvio, l'animazione (in emulatore) dura molto di più.
+ */
+private const val WINDOW_PAUSE_MS = 700L
+
+/** Quanto la fila aspetta la Home, se sparisce a metà: dallo sfondo Android può bloccare gli avvii. */
+private const val OUT_OF_VIEW_MS = 3_000L
+
+/** Quanto si aspetta la Home dopo averla chiamata con il tasto: poi la fila parte lo stesso. */
+private const val HOME_KEY_MS = 1_500L
+
+/** Con Shizuku: ogni quanto Cornice guarda quali finestre sono ancora aperte. */
+private const val WATCH_MS = 1_000L
+/** Dopo un avvio, quanto si seguono le finestre per rimetterle a posto (One UI le sposta di 13 px). */
+private const val SETTLE_MS = 5_000L
+private const val SETTLE_STEP_MS = 250L
+/** Quante letture di fila con tutte le finestre a posto prima di smettere: l'animazione può spostarle ancora. */
+private const val SETTLE_STEADY = 3
+/** Quante volte, al massimo, si rimette a posto la stessa finestra dopo un avvio, e a che distanza. */
+private const val SETTLE_TRIES = 4
+private const val RETRY_MS = 1_000L
+/** Dopo un ridimensionamento, per quanto e ogni quanto si guarda dove è finita la finestra. */
+private const val PLACED_MS = 600L
+private const val PLACED_STEP_MS = 100L
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = AppRepository(application)
     private val wallpaperRepository = WallpaperRepository(application)
     private var listing: Job? = null
+    /** Le finestre ancora da avviare: una fila sola, vince l'ultima richiesta. */
+    private var launching: Job? = null
+    /** Le app che la fila deve ancora avviare. */
+    private var waiting = emptySet<String>()
+    private var lastLaunch = 0L
+    private val inView = MutableStateFlow(false)
+    private val onTop = MutableStateFlow(false)
+    /** Gli avvisi delle pressioni di Home fatte da Cornice: il tasto e l'intent che riceve la Home. */
+    private val ownKeys = OwnPresses()
+    private val ownIntents = OwnPresses()
+    /** Le pressioni di Cornice che non hanno ancora portato alla Home. */
+    private val homeComing = MutableStateFlow(0)
+    /** Con Shizuku: il task di ogni app dei workspace, legato dopo l'avvio. */
+    private var bound = emptyMap<String, Int>()
+    /** Lo scarto di One UI sui ridimensionamenti, visto in questa sessione. */
+    private var shift = Shift()
+    /** Sopra quest'altezza Android non lascia salire le finestre, se lo si è visto: i riquadri partono da qui. */
+    private var floor = Int.MIN_VALUE
+    /** L'ultima area dei riquadri arrivata dalla Home: serve quando un'app si chiude da sola. */
+    private var frame: Frame? = null
     private val wallpaperManager = WallpaperManager.getInstance(application)
     private val onColors = WallpaperManager.OnColorsChangedListener { _, which ->
         if (which and WallpaperManager.FLAG_SYSTEM != 0) refreshPalette()
@@ -44,6 +112,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     var apps by mutableStateOf<List<AppEntry>>(emptyList())
         private set
     var dockKeys by mutableStateOf(repository.loadDock())
+        private set
+    var workspaces by mutableStateOf(Workspaces().also { repository.forgetWorkspaces() })
         private set
     var drawerOpen by mutableStateOf(false)
     var settingsOpen by mutableStateOf(false)
@@ -61,10 +131,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val dock: List<AppEntry>
         get() = apps.associateBy { it.key }.let { byKey -> dockKeys.mapNotNull(byKey::get) }
 
+    val workspaceApps: List<List<AppEntry>>
+        get() = apps.associateBy { it.key }.let { byKey -> workspaces.apps.map { it.mapNotNull(byKey::get) } }
+
     init {
         repository.apps.onEach { apps = it }.launchIn(viewModelScope)
         wallpaperManager.addOnColorsChangedListener(onColors, Handler(Looper.getMainLooper()))
         refreshPalette()
+        viewModelScope.launch { watchWindows() }
     }
 
     private fun refreshPalette() {
@@ -170,6 +244,300 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun launch(app: AppEntry) {
         repository.launch(app)
         closePanels()
+    }
+
+    /** Avvia solo l'app scelta, nel suo posto. Se porta a un altro workspace, tornano davanti anche le altre. */
+    fun launchTiled(app: AppEntry, frame: Frame) {
+        this.frame = frame
+        closePanels()
+        if (Shell.active) {
+            launchWithShell(app, frame)
+            return
+        }
+        keepWorkspaces(workspaces.only(apps.mapTo(HashSet()) { it.key }).open(app.key))
+        // Parte solo l'app scelta, più quelle che un tocco sul pallino non ha ancora avviato.
+        openWindows(waiting, frame.fixed, chosen = app.key)
+    }
+
+    /**
+     * Riporta davanti tutte le app del workspace. Con Shizuku le app degli altri workspace si chiudono e quelle
+     * di questo si riaprono da capo, ognuna nel suo riquadro. Senza, se è un altro workspace il tasto Home del
+     * servizio di accessibilità riduce le finestre di quello che si lascia; se non c'è, o restando nello stesso,
+     * si usa [raise].
+     */
+    fun goToWorkspace(index: Int, frame: Frame, raise: () -> Unit) {
+        this.frame = frame
+        if (Shell.active) {
+            keepWorkspaces(workspaces.go(index))
+            arrangeWithShell(frame)
+            return
+        }
+        val pressed = index != workspaces.current && pressHome()
+        if (!pressed) raise()
+        keepWorkspaces(workspaces.go(index))
+        openWindows(allShown(), frame.fixed)
+    }
+
+    /** Il tasto Home, con il servizio di accessibilità. */
+    private fun pressHome(): Boolean {
+        if (!HomeKey.press()) return false
+        val now = SystemClock.uptimeMillis()
+        ownKeys.pressed(now)
+        ownIntents.pressed(now)
+        homeComing.value = ownIntents.pending
+        // Anche le finestre che si riducono sono un'animazione da lasciar finire.
+        lastLaunch = now
+        return true
+    }
+
+    /** Il tasto Home è stato premuto: falso se è stata Cornice, e allora la fila va avanti. */
+    fun userPressedHome(): Boolean = !ownKeys.arrived(SystemClock.uptimeMillis()).also {
+        Log.i(HomeKey.TAG, if (it) "Tasto Home: Cornice" else "Tasto Home: utente")
+    }
+
+    /** Come [userPressedHome], per l'intent che il tasto manda alla Home. */
+    fun userWentHome(): Boolean = !ownIntents.arrived(SystemClock.uptimeMillis()).also {
+        homeComing.value = ownIntents.pending
+        Log.i(HomeKey.TAG, if (it) "Home davanti: Cornice" else "Home davanti: utente")
+    }
+
+    private suspend fun awaitHome() {
+        if (homeComing.value == 0) return
+        val arrived = withTimeoutOrNull(HOME_KEY_MS) {
+            combine(homeComing, inView, onTop) { coming, visible, top -> coming == 0 && visible && top }.first { it }
+        }
+        if (arrived == null) {
+            homeComing.value = 0
+            Log.w(HomeKey.TAG, "La Home non ha risposto: la fila parte lo stesso")
+        }
+    }
+
+    private fun allShown() = workspaces.shown.filterNotNull().toSet()
+
+    fun removeFromWorkspace(app: AppEntry) {
+        keepWorkspaces(workspaces.close(app.key))
+        // La finestra resta aperta, ma il suo posto va alle altre.
+        if (Shell.active) frame?.let { viewModelScope.launch { shellTasks()?.let { tasks -> tidy(it, tasks) } } }
+    }
+
+    fun clearWorkspace(index: Int) = keepWorkspaces(workspaces.clear(index))
+
+    private suspend fun shellTasks(): List<ShellTask>? = withContext(Dispatchers.IO) { Shell.tasks() }
+    private suspend fun resize(id: Int, tile: Tile) = withContext(Dispatchers.IO) { Shell.resize(id, tile) }
+    private suspend fun closeTask(id: Int) = withContext(Dispatchers.IO) { Shell.close(id) }
+
+    /**
+     * Mette la finestra in [tile] e guarda dove è finita. One UI sposta le finestre ridimensionate (sul tablet
+     * 22 px più in basso di quelle avviate): lo scarto visto si toglie da questo e dai ridimensionamenti dopo.
+     */
+    private suspend fun place(id: Int, tile: Tile) {
+        repeat(2) {
+            val before = shellTasks()?.find { it.id == id }?.bounds ?: return
+            val asked = shift.ask(tile)
+            if (!resize(id, asked)) return
+            // Il nuovo posto può arrivare dopo la risposta: si aspetta che la finestra si muova.
+            var actual = before
+            val end = SystemClock.uptimeMillis() + PLACED_MS
+            while (actual == before && SystemClock.uptimeMillis() < end) {
+                delay(PLACED_STEP_MS)
+                actual = shellTasks()?.find { it.id == id }?.bounds ?: return
+            }
+            floorOf(tile, before, actual)?.takeIf { it > floor }?.let {
+                Log.i(Shell.TAG, "Le finestre non salgono sopra $it: i riquadri partono da lì")
+                floor = it
+            }
+            val next = shift.learn(asked, tile, before, actual)
+            if (next == shift) return
+            Log.i(Shell.TAG, "Scarto dei ridimensionamenti: ${next.dx},${next.dy} (task $id in ${actual.left},${actual.top},${actual.right},${actual.bottom})")
+            shift = next
+        }
+    }
+
+    /** Con Shizuku: chiude le finestre delle app [keys], che non sono più nel workspace in vista. */
+    private suspend fun closeApps(keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        // Mai le finestre del workspace in vista, anche se sono della stessa app.
+        val keep = workspaces.shown.filterNotNull().mapNotNullTo(HashSet()) { bound[it] }
+        val tasks = shellTasks()?.filter { it.id !in keep } ?: return
+        for (id in toClose(keys, bound, tasks)) closeTask(id)
+        bound = bound - keys.toSet()
+    }
+
+    /** Il workspace attuale nei suoi riquadri, che dipendono da quante app ha. */
+    private fun shownTiles(frame: Frame): Pair<List<String>, List<Tile>> {
+        val order = workspaces.shown.filterNotNull()
+        return order to frame.below(floor).arrange(order.size)
+    }
+
+    /** Sposta le finestre aperte del workspace attuale nei loro riquadri. */
+    private suspend fun tidy(frame: Frame, tasks: List<ShellTask>) {
+        val (order, tiles) = shownTiles(frame)
+        for ((id, tile) in moves(order, tiles, bound, tasks)) place(id, tile)
+    }
+
+    /**
+     * Con Shizuku. Restano aperte solo le finestre del workspace in vista, al massimo 3: le 5 finestre libere di
+     * One UI non si raggiungono, e un'app che esce dal workspace pieno si chiude. Le finestre già aperte si
+     * spostano prima, così la nuova trova libero il suo posto e non viene spinta di lato.
+     */
+    private fun launchWithShell(app: AppEntry, frame: Frame) {
+        stopLaunching()
+        launching = viewModelScope.launch {
+            val tasks = shellTasks()
+            if (tasks == null) {
+                // Shizuku si è fermato proprio ora: come senza.
+                keepWorkspaces(workspaces.only(apps.mapTo(HashSet()) { it.key }).open(app.key))
+                openWindows(emptySet(), frame.fixed, chosen = app.key)
+                return@launch
+            }
+            relink(tasks)
+            val window = bound[app.key] ?: taskFor(app.key, tasks, bound.values)?.id
+            val before = workspaces.shown.filterNotNull()
+            keepWorkspaces(workspaces.only(apps.mapTo(HashSet()) { it.key }).open(app.key))
+            // Un workspace pieno lascia fuori l'ultima app: la sua finestra si chiude.
+            closeApps(before - workspaces.shown.filterNotNull().toSet())
+            val shown = workspaces.shown.filterNotNull()
+            bound = bound.filterKeys { it in shown } + listOfNotNull(window?.let { app.key to it })
+            val (order, tiles) = shownTiles(frame)
+            for ((id, tile) in moves(order - app.key, tiles.filterIndexed { i, _ -> order[i] != app.key }, bound, tasks)) {
+                place(id, tile)
+            }
+            if (withTimeoutOrNull(OUT_OF_VIEW_MS) { inView.first { it } } == null) return@launch
+            delay(lastLaunch + WINDOW_PAUSE_MS - SystemClock.uptimeMillis())
+            lastLaunch = SystemClock.uptimeMillis()
+            Log.i(Shell.TAG, "Avvio ${app.label} in ${order.indexOf(app.key) + 1} di ${order.size}")
+            repository.launch(app, FreeWindows.options(tiles[order.indexOf(app.key)]))
+            settle()
+        }
+    }
+
+    /**
+     * Con Shizuku: chiude le app degli altri workspace, poi riporta davanti quelle di questo, una alla volta, e le
+     * mette nei loro riquadri. Quelle chiuse ripartono da capo, già nel loro posto.
+     */
+    private fun arrangeWithShell(frame: Frame) {
+        stopLaunching()
+        val (order, tiles) = shownTiles(frame)
+        waiting = order.toSet()
+        launching = viewModelScope.launch {
+            val others = workspaces.apps.flatten() - order.toSet()
+            closeApps(others)
+            for ((key, tile) in order.zip(tiles)) {
+                delay(lastLaunch + WINDOW_PAUSE_MS - SystemClock.uptimeMillis())
+                if (withTimeoutOrNull(OUT_OF_VIEW_MS) { inView.first { it } } == null) break
+                waiting = waiting - key
+                if (key !in workspaces.shown) continue
+                val app = apps.find { it.key == key } ?: continue
+                lastLaunch = SystemClock.uptimeMillis()
+                Log.i(Shell.TAG, "Riporto ${app.label}")
+                repository.launch(app, FreeWindows.options(tile))
+            }
+            waiting = emptySet()
+            settle()
+        }
+    }
+
+    /**
+     * Segue le finestre del workspace attuale finché stanno tutte nei loro riquadri: lega ogni app al suo task
+     * e raddrizza quelle che One UI ha messo altrove. Un'app che non apre nessuna finestra esce dal workspace.
+     */
+    private suspend fun settle() {
+        val frame = frame ?: return
+        val end = SystemClock.uptimeMillis() + SETTLE_MS
+        var steady = 0
+        var tasks: List<ShellTask>? = null
+        // Android può tenere una finestra qualche pixel più in là (la barra di stato in emulatore), e un'app
+        // che passa da un'attività all'altra può perdere il primo spostamento: poche prove, distanziate.
+        val tries = HashMap<Int, Int>()
+        val last = HashMap<Int, Long>()
+        while (SystemClock.uptimeMillis() < end && steady < SETTLE_STEADY) {
+            delay(SETTLE_STEP_MS)
+            tasks = shellTasks() ?: return
+            val (order, tiles) = shownTiles(frame)
+            val links = link(order, bound, tasks)
+            bound = links.bound
+            val wrong = moves(order, tiles, bound, tasks).filter { (id, _) -> (tries[id] ?: 0) < SETTLE_TRIES }
+            steady = if (wrong.isEmpty() && links.closed.isEmpty()) steady + 1 else 0
+            val now = SystemClock.uptimeMillis()
+            for ((id, tile) in wrong) {
+                if (now - (last[id] ?: 0L) < RETRY_MS) continue
+                tries[id] = (tries[id] ?: 0) + 1
+                last[id] = now
+                place(id, tile)
+            }
+        }
+        // Finito il tempo, chi non ha un task non si è aperto.
+        tasks?.let { relink(it) }
+    }
+
+    /**
+     * Lega le app del workspace in vista ai task e toglie quelle chiuse. Vero se il workspace è cambiato. Le app
+     * degli altri workspace non hanno finestre: le ha chiuse Cornice, e restano dove sono.
+     */
+    private fun relink(tasks: List<ShellTask>): Boolean {
+        val links = link(workspaces.shown.filterNotNull(), bound, tasks)
+        bound = links.bound
+        if (links.closed.isEmpty()) return false
+        Log.i(Shell.TAG, "Finestre chiuse: ${links.closed.joinToString()}")
+        val before = workspaces.shown
+        keepWorkspaces(links.closed.fold(workspaces) { all, key -> all.close(key) })
+        return workspaces.shown != before
+    }
+
+    /** Con Shizuku: un'app chiusa dall'utente esce dal suo workspace, e le altre si allargano nel posto lasciato. */
+    private suspend fun watchWindows() {
+        // Quando Shizuku arriva (o torna) le finestre aperte senza di lui vanno messe nei riquadri.
+        var fresh = true
+        while (true) {
+            delay(WATCH_MS)
+            if (!Shell.active) fresh = true
+            if (!Shell.active || launching?.isActive == true || workspaces.shown.all { it == null }) continue
+            val tasks = shellTasks() ?: continue
+            // Una fila partita durante la lettura ha la precedenza.
+            if (launching?.isActive == true) continue
+            if (relink(tasks) || fresh) frame?.let { tidy(it, tasks) }
+            fresh = false
+        }
+    }
+
+    /** La Home è tornata davanti: le finestre che mancano non devono più aprirsi. */
+    fun stopLaunching() {
+        launching?.cancel()
+        waiting = emptySet()
+    }
+
+    fun homeInView(visible: Boolean) {
+        inView.value = visible
+    }
+
+    fun homeOnTop(top: Boolean) {
+        onTop.value = top
+    }
+
+    /** Avvia le finestre una alla volta: la prima subito, se non ce n'è un'altra ancora in movimento. */
+    private fun openWindows(keys: Set<String>, tiles: List<Tile>, chosen: String? = null) {
+        stopLaunching()
+        val queue = workspaces.launches(keys, chosen)
+        waiting = queue.mapTo(HashSet()) { it.first }
+        launching = viewModelScope.launch {
+            awaitHome()
+            for ((key, slot) in queue) {
+                delay(lastLaunch + WINDOW_PAUSE_MS - SystemClock.uptimeMillis())
+                if (withTimeoutOrNull(OUT_OF_VIEW_MS) { inView.first { it } } == null) break
+                waiting = waiting - key
+                // Tolta dal workspace mentre era in fila.
+                if (key !in workspaces.shown) continue
+                val app = apps.find { it.key == key } ?: continue
+                lastLaunch = SystemClock.uptimeMillis()
+                Log.i(HomeKey.TAG, "Avvio ${app.label} nel posto $slot")
+                repository.launch(app, FreeWindows.options(tiles[slot]))
+            }
+            waiting = emptySet()
+        }
+    }
+
+    private fun keepWorkspaces(next: Workspaces) {
+        workspaces = next
     }
 
     fun openDetails(app: AppEntry) = repository.openDetails(app)

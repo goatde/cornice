@@ -42,16 +42,21 @@ fun Rail(
     onWallpapers: () -> Unit,
     onPanel: () -> Unit,
     onSettings: () -> Unit,
+    workspaces: WorkspaceState?,
+    onWorkspace: WorkspaceActions,
     modifier: Modifier = Modifier,
 ) {
     val time = now.toLocalTime()
     // Tre posti indipendenti: l'ora sta a metà dello sfondo, quanti che siano i tasti in fondo.
     Box(modifier.width(RailWidth).fillMaxHeight().padding(top = EdgeWidth)) {
-        FilledIconButton(
-            onClick = onApps,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp).size(48.dp),
+        Column(
+            Modifier.align(Alignment.TopCenter).padding(top = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(painterResource(R.drawable.ic_apps), contentDescription = "Tutte le app")
+            FilledIconButton(onClick = onApps, modifier = Modifier.size(48.dp)) {
+                Icon(painterResource(R.drawable.ic_apps), contentDescription = "Tutte le app")
+            }
+            if (workspaces != null) WorkspaceDots(workspaces, onWorkspace, Modifier.padding(top = 16.dp))
         }
 
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {

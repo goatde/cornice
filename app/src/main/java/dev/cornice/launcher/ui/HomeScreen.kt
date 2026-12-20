@@ -1,6 +1,7 @@
 package dev.cornice.launcher.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -8,6 +9,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -42,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import android.util.SparseIntArray
@@ -51,19 +54,22 @@ import dev.cornice.launcher.widgets.PlacedWidget
 import dev.cornice.launcher.focus.FocusState
 import dev.cornice.launcher.focus.Phase
 
+class DrawerState(val open: Boolean, val apps: List<AppEntry>, val dockKeys: List<String>, val query: String)
+
 data class HomeState(
     val now: Long,
     val battery: Battery?,
-    val apps: List<AppEntry>,
     val dock: List<AppEntry>,
-    val dockKeys: List<String>,
-    val drawerOpen: Boolean,
-    val query: String,
+    val drawer: DrawerState,
+    /** L'elenco è in una finestra sopra le app: qui non si disegna. */
+    val drawerOverApps: Boolean,
     val focus: FocusState,
     val todayMinutes: Int,
     val isDefaultLauncher: Boolean,
     val wallpapers: WallpaperState,
     val settings: SettingsState,
+    /** Null se le finestre affiancate sono spente. */
+    val workspaces: WorkspaceState?,
     val widgets: List<PlacedWidget>,
     val widgetColors: SparseIntArray?,
     val widgetPickerOpen: Boolean,
@@ -73,6 +79,7 @@ data class HomeState(
 class HomeActions(
     val app: AppActions,
     val openDrawer: () -> Unit,
+    val toggleDrawer: () -> Unit,
     val closePanels: () -> Unit,
     val query: (String) -> Unit,
     val startFocus: (Phase, Int) -> Unit,
@@ -82,12 +89,13 @@ class HomeActions(
     val wallpapers: WallpaperActions,
     val settings: SettingsActions,
     val widgets: WidgetActions,
+    val workspaces: WorkspaceActions,
 )
 
 @Composable
 fun HomeScreen(state: HomeState, actions: HomeActions) {
-    val systemBottom = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
-    val insets = FrameInsets(bottom = maxOf(EdgeWidth, systemBottom))
+    val systemBottom = systemBottom()
+    val insets = frameInsets(systemBottom)
 
     CompositionLocalProvider(
         LocalContentColor provides MaterialTheme.colorScheme.onSurface,
@@ -105,17 +113,19 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
             var cardSize by remember { mutableStateOf<IntSize?>(null) }
             var dockSize by remember { mutableStateOf<IntSize?>(null) }
             val showStudy = state.settings.options.showStudy
-            val clear = !state.drawerOpen && !state.wallpapers.open && !state.widgetPickerOpen && !state.settings.open
+            val clear = !state.drawer.open && !state.wallpapers.open && !state.widgetPickerOpen && !state.settings.open
             val currentClear by rememberUpdatedState(clear)
             val currentSettings by rememberUpdatedState(state.settings.open)
             val onWidget = { point: Offset -> widgetBounds.values.any { it.contains(point + origin) } }
             Rail(
                 now = state.now,
                 battery = state.battery,
-                onApps = { if (state.drawerOpen) actions.closePanels() else actions.openDrawer() },
+                onApps = actions.toggleDrawer,
                 onWallpapers = actions.wallpapers.toggle,
                 onPanel = actions.openPanel,
                 onSettings = actions.settings.toggle,
+                workspaces = state.workspaces,
+                onWorkspace = actions.workspaces,
                 modifier = Modifier.padding(bottom = insets.bottom),
             )
 
@@ -257,26 +267,49 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                     )
                 }
 
-                AnimatedVisibility(
-                    visible = state.drawerOpen,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    enter = slideInVertically { it },
-                    exit = slideOutVertically { it },
-                ) {
-                    Drawer(
-                        apps = state.apps,
-                        dockKeys = state.dockKeys,
-                        query = state.query,
-                        onQuery = actions.query,
-                        actions = actions.app,
-                        modifier = Modifier
-                            .widthIn(max = if (roomy) 820.dp else 700.dp)
-                            .fillMaxWidth()
-                            .fillMaxHeight(if (systemBottom > 200.dp) 1f else 0.82f)
-                            .pointerInput(Unit) { detectTapGestures { } },
-                    )
+                if (!state.drawerOverApps) {
+                    val slide = remember { MutableTransitionState(false) }
+                    slide.targetState = state.drawer.open
+                    SlidingDrawer(slide, state.drawer, actions, roomy, systemBottom)
                 }
             }
         }
+    }
+}
+
+/** Quanto spazio prendono in basso la navigazione e la tastiera. */
+@Composable
+fun systemBottom(): Dp =
+    WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
+
+fun frameInsets(systemBottom: Dp) = FrameInsets(bottom = maxOf(EdgeWidth, systemBottom))
+
+/** L'elenco che sale dal bordo in basso, uguale nella Home e sopra le app. */
+@Composable
+fun BoxScope.SlidingDrawer(
+    slide: MutableTransitionState<Boolean>,
+    state: DrawerState,
+    actions: HomeActions,
+    roomy: Boolean,
+    systemBottom: Dp,
+) {
+    AnimatedVisibility(
+        visibleState = slide,
+        modifier = Modifier.align(Alignment.BottomCenter),
+        enter = slideInVertically { it },
+        exit = slideOutVertically { it },
+    ) {
+        Drawer(
+            apps = state.apps,
+            dockKeys = state.dockKeys,
+            query = state.query,
+            onQuery = actions.query,
+            actions = actions.app,
+            modifier = Modifier
+                .widthIn(max = if (roomy) 820.dp else 700.dp)
+                .fillMaxWidth()
+                .fillMaxHeight(if (systemBottom > 200.dp) 1f else 0.82f)
+                .pointerInput(Unit) { detectTapGestures { } },
+        )
     }
 }

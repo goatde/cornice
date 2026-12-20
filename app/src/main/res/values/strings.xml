@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Cornice</string>
+    <string name="home_key_description">Quando cambi workspace, Cornice preme il tasto Home al posto tuo per ridurre le finestre aperte. Non fa altro: non legge lo schermo e non vede cosa tocchi o scrivi.</string>
 </resources>

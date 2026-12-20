@@ -46,12 +46,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.CompositingStrategy
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
@@ -63,6 +70,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cornice.launcher.R
@@ -73,6 +81,7 @@ import dev.cornice.launcher.media.Track
 import dev.cornice.launcher.media.nowPlaying
 import kotlinx.coroutines.delay
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.sin
 
 private const val WAVE_PERIOD_MS = 1_600L
@@ -291,6 +300,8 @@ private fun WavyProgress(playhead: Playhead, canSeek: Boolean, onSeek: (Float) -
         }
     }
     val path = remember { Path() }
+    val cache = remember { WaveCache() }
+    val layer = rememberGraphicsLayer()
     val input = if (!canSeek || playhead.duration <= 0) Modifier else Modifier
         .pointerInput(Unit) { detectTapGestures { seek((it.x / size.width).coerceIn(0f, 1f)) } }
         .pointerInput(Unit) {
@@ -306,22 +317,69 @@ private fun WavyProgress(playhead: Playhead, canSeek: Boolean, onSeek: (Float) -
                 dragged = (change.position.x / size.width).coerceIn(0f, 1f)
             }
         }
-    Canvas(modifier.height(44.dp).fillMaxWidth().then(input).semantics { contentDescription = "Avanzamento del brano" }) {
+    // Un livello suo: l'onda in movimento non fa ridisegnare il resto della Home.
+    Canvas(modifier.height(44.dp).fillMaxWidth().then(input).graphicsLayer().semantics { contentDescription = "Avanzamento del brano" }) {
         val line = 3.5.dp.toPx()
         val length = 28.dp.toPx()
+        val amplitude = 3.dp.toPx()
         val middle = size.height / 2
         val end = size.width * (dragged ?: current.progress(SystemClock.elapsedRealtime()))
+        val stroke = Stroke(line, cap = StrokeCap.Round, join = StrokeJoin.Round)
         drawLine(Color.White.copy(alpha = 0.35f), Offset(end, middle), Offset(size.width, middle), line, StrokeCap.Round)
-        path.rewind()
-        path.moveTo(0f, middle)
-        var x = 0f
-        while (x < end) {
-            x = minOf(x + 2f, end)
-            // L'onda nasce e muore piano, così si attacca alla linea dritta senza scalini.
-            val edge = minOf(x, end - x, length / 2) / (length / 2)
-            path.lineTo(x, middle + 3.dp.toPx() * height * edge * sin((x / length - phase) * 2 * PI.toFloat()))
+        if (height == 1f && end > length) {
+            // A onda piena il tratto centrale è sempre la stessa onda, spostata: sta in un livello disegnato una
+            // volta sola, largo un'onda in più, e a ogni fotogramma si sposta soltanto.
+            if (cache.size != size) {
+                cache.size = size
+                cache.wave.rewind()
+                var x = 0f
+                cache.wave.moveTo(x, middle)
+                while (x < size.width + length * 2) {
+                    x += 2f
+                    cache.wave.lineTo(x, middle + amplitude * sin(x / length * 2 * PI.toFloat()))
+                }
+                layer.compositingStrategy = CompositingStrategy.Offscreen
+                layer.record(IntSize(ceil(size.width + length * 2).toInt(), ceil(size.height).toInt())) {
+                    drawPath(cache.wave, Color.White, style = stroke)
+                }
+            }
+            val half = length / 2
+            clipRect(left = half, right = end - half) {
+                translate(left = phase * length - length) { drawLayer(layer) }
+            }
+            // I due capi, dove l'onda nasce e muore, cambiano con il brano: quelli sì a ogni fotogramma.
+            path.rewind()
+            path.taper(0f, half, end, length, middle, amplitude, phase)
+            path.taper(end - half, end, end, length, middle, amplitude, phase)
+            drawPath(path, Color.White, style = stroke)
+        } else {
+            path.rewind()
+            path.taper(0f, end, end, length, middle, amplitude * height, phase)
+            drawPath(path, Color.White, style = stroke)
         }
-        drawPath(path, Color.White, style = Stroke(line, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/** L'onda intera della barra, a fase zero e spostata di un'onda: cambia solo con la dimensione. */
+private class WaveCache {
+    var size = Size.Zero
+    val wave = Path()
+}
+
+/**
+ * Il tratto da [from] a [to] della barra ondulata che finisce a [end]. L'onda nasce e muore piano, così si
+ * attacca alla linea dritta senza scalini. Su tutta la barra è il disegno di sempre, un punto ogni 2 px.
+ */
+private fun Path.taper(from: Float, to: Float, end: Float, length: Float, middle: Float, amplitude: Float, phase: Float) {
+    fun y(x: Float): Float {
+        val edge = minOf(x, end - x, length / 2) / (length / 2)
+        return middle + amplitude * edge * sin((x / length - phase) * 2 * PI.toFloat())
+    }
+    moveTo(from, y(from))
+    var x = from
+    while (x < to) {
+        x = minOf(x + 2f, to)
+        lineTo(x, y(x))
     }
 }
 

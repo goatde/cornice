@@ -1,7 +1,7 @@
 # Cornice
 
 A home screen for Android tablets that does three jobs: a launcher, a study desk, and a dashboard
-for when you put the tablet down.
+for when you put the tablet down. It can also tile your apps side by side (experimental).
 
 The look comes from [Caelestia shell](https://github.com/caelestia-dots/shell): a frame around your
 wallpaper, panels that slide in from the edges, and colours taken from the image.
@@ -33,6 +33,14 @@ on the Android 16 emulator.
 - **Knows when you are there**: the front camera lets the screen turn off when nobody is around.
   While charging, it turns it back on when you return.
 
+### Tiling (experimental)
+
+- **Apps side by side**: up to three inside the frame, in each of three workspaces.
+- **Optional [Shizuku](https://github.com/RikkaApps/Shizuku) support**: tiles rearrange by
+  themselves when an app opens or closes.
+
+Tiling is off by default and needs a tablet with free-form windows. Expect rough edges.
+
 ## Install
 
 Requires Android 14 or later. Download the APK from [Releases](../../releases) and open it on the
@@ -44,6 +52,8 @@ adb install Cornice-0.5.0.apk
 
 Then press Home, choose Cornice and tap "Always". Keep your previous launcher installed: it usually
 still handles the recent apps screen. To go back to it: Settings > Apps > Default apps > Home app.
+
+If something does not behave, look at the [questions and answers](docs/FAQ.md).
 
 ## Privacy
 

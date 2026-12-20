@@ -12,12 +12,31 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
   It needs notification access, which Android requires to see what other apps play; Cornice receives
   no notifications.
 
+- Experimental, off by default: apps open side by side inside the frame, up to three for each of the
+  three workspaces, which you switch from the dots in the left rail. It needs a tablet with
+  free-form windows. A second switch, "Workspace separati", minimises the windows of the workspace you
+  leave. It uses an accessibility service that can only press Home: it cannot read the screen.
+  A third switch, "Finestre con Shizuku", uses [Shizuku](https://github.com/RikkaApps/Shizuku) to give
+  Cornice the powers of the adb shell: the tiles follow how many apps the workspace has (one fills the
+  frame, two split it, three take a half and two quarters), open windows move when an app joins or
+  leaves, and a window you close frees its place. Switching workspace closes the apps of the one you
+  leave, without the accessibility service, and going back opens them again, each in its tile: only the
+  current workspace has open windows, so the system limit of five pop-up windows is never reached. An app
+  pushed out of a full workspace closes too. When Shizuku stops, for example after a restart, Cornice
+  goes back to the fixed places until it runs again.
+  The tiles stay below the status bar, where Android leaves windows alone, so windows that are moved
+  line up with windows that are opened. If the system still shifts resized windows, Cornice measures
+  the shift and corrects it.
+
 ### Changed
 
 - App widgets in the panel fill their whole space, without the empty border Android adds.
 - The button that stops a study session belongs to the wavy ring: it stays still and is there on
   every page. The panel's first page has one too.
 - The list of widgets closes with the back gesture, a button, or a tap outside.
+- The wavy ring of the study timer and the wavy bar of now playing look the same but cost less to
+  draw: the wave is drawn once and then only turned or slid, and the rest of the screen is not redrawn
+  with it.
 
 ### Fixed
 

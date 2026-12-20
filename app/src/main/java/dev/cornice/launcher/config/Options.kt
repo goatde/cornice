@@ -15,12 +15,21 @@ data class Options(
     val presence: Boolean = true,
     /** Per quanti minuti il sensore resta attivo a schermo spento e senza corrente. */
     val batteryMinutes: Int = 30,
+    /** Sperimentale: le app si aprono affiancate dentro la cornice, divise in workspace. */
+    val tiling: Boolean = false,
+    /** Con le app affiancate: cambiando workspace Cornice preme Home, con un servizio di accessibilità. */
+    val separateWorkspaces: Boolean = false,
+    /** Con le app affiancate: Shizuku dà a Cornice i poteri della shell per spostare le finestre aperte. */
+    val shizukuWindows: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("showStudy", showStudy)
         .put("lockWallpaper", lockWallpaper)
         .put("presence", presence)
         .put("batteryMinutes", batteryMinutes)
+        .put("tiling", tiling)
+        .put("separateWorkspaces", separateWorkspaces)
+        .put("shizukuWindows", shizukuWindows)
 
     companion object {
         val BATTERY_CHOICES = listOf(0, 30, 120)
@@ -32,6 +41,9 @@ data class Options(
                 json.optBoolean("lockWallpaper", base.lockWallpaper),
                 json.optBoolean("presence", base.presence),
                 json.optInt("batteryMinutes", base.batteryMinutes).takeIf { it in BATTERY_CHOICES } ?: base.batteryMinutes,
+                json.optBoolean("tiling", base.tiling),
+                json.optBoolean("separateWorkspaces", base.separateWorkspaces),
+                json.optBoolean("shizukuWindows", base.shizukuWindows),
             )
         }
     }

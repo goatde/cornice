@@ -1,0 +1,25 @@
+# Questions and answers
+
+## Going home shows the recent apps screen for a moment
+
+Check that "Don't keep activities" is off in Settings > Developer options. With gesture navigation and
+a launcher other than its own, One UI runs the home gesture through its recent apps screen. With that
+option on, Android destroys the screen every time and has to build it again, so it stays in view for
+about half a second. With the option off the flash went away on a Galaxy Tab A8 with One UI 6.1.
+
+## Does "Don't keep activities" stop apps in the background?
+
+No. It only throws away their screens, and they take longer to come back. To limit background work use
+Settings > Battery > Background usage limits. Apps in deep sleep run only while you use them, so they
+send no notifications. Keep Cornice and your music app out of those lists.
+
+## How do I go back to an older build?
+
+Android refuses to install a lower `versionCode` over a higher one, and uninstalling deletes Cornice's
+data. Build the older code with a higher `versionCode` and the same signing key, then install it with
+`adb install -r`: widgets, settings and study minutes stay.
+
+## Why does now playing ask for notification access?
+
+Android shows what other apps play only to apps with that access. Cornice turns off every notification
+category in its manifest, so it receives none.

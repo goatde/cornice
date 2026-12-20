@@ -2,7 +2,9 @@ package dev.cornice.launcher
 
 import android.Manifest
 import android.app.role.RoleManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.IntentFilter
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.lifecycle.lifecycleScope
@@ -14,6 +16,7 @@ import dev.cornice.launcher.ui.SettingsState
 import dev.cornice.launcher.widgets.HOME_HOST
 import dev.cornice.launcher.widgets.PANEL_HOST
 import dev.cornice.launcher.widgets.WidgetController
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -29,29 +32,59 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.IntRect
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.cornice.launcher.focus.FocusTimer
 import dev.cornice.launcher.panel.PanelActivity
+import dev.cornice.launcher.apps.AppEntry
+import dev.cornice.launcher.tiling.FreeWindows
+import dev.cornice.launcher.tiling.HomeKey
+import dev.cornice.launcher.tiling.OverlayWindow
+import dev.cornice.launcher.tiling.Shell
 import dev.cornice.launcher.ui.AppActions
 import dev.cornice.launcher.ui.CorniceTheme
+import dev.cornice.launcher.ui.DotMenu
+import dev.cornice.launcher.ui.DrawerState
 import dev.cornice.launcher.ui.HomeActions
 import dev.cornice.launcher.ui.HomeScreen
 import dev.cornice.launcher.ui.HomeState
+import dev.cornice.launcher.ui.OverApps
 import dev.cornice.launcher.ui.WallpaperActions
+import dev.cornice.launcher.ui.WorkspaceActions
+import dev.cornice.launcher.ui.WorkspaceState
 import dev.cornice.launcher.ui.systemColors
 import dev.cornice.launcher.ui.rememberBattery
 import dev.cornice.launcher.ui.rememberNow
 import dev.cornice.launcher.wallpaper.WallpaperPalette
 
 
+/** I motivi di ACTION_CLOSE_SYSTEM_DIALOGS che portano via le finestre: tasto o gesto Home, e recenti. */
+private const val HOME_KEY = "homekey"
+private val LEAVING = setOf(HOME_KEY, "recentapps", "fs_gesture")
+
 class MainActivity : ComponentActivity() {
 
     private val model: HomeViewModel by viewModels()
     private val roles by lazy { getSystemService(RoleManager::class.java) }
     private var isDefault by mutableStateOf(true)
+    /** Falso quando la finestra attiva è di un'altra app, anche se Cornice si vede dietro. */
+    private var onTop = true
+    /** Passando dalla cronologia la Home a volte non riceve nemmeno onNewIntent. */
+    private val leaving = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val reason = intent.getStringExtra("reason")
+            // La Home premuta da Cornice, per cambiare workspace, non ferma la fila che la segue.
+            if (reason in LEAVING && (reason != HOME_KEY || model.userPressedHome())) model.stopLaunching()
+        }
+    }
+    private val canTile by lazy { FreeWindows.supported(this) }
+    private var overApps by mutableStateOf(false)
+    /** Il workspace con il menu aperto sopra le app, e dove sta il suo pallino. */
+    private var dotMenu by mutableStateOf<Pair<Int, IntRect>?>(null)
+    private lateinit var overlay: OverlayWindow
 
     private val requestRole = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         isDefault = roles.isRoleHeld(RoleManager.ROLE_HOME)
@@ -92,8 +125,22 @@ class MainActivity : ComponentActivity() {
         home.onRestored = panel::continueRestore
 
         val actions = HomeActions(
-            app = AppActions(model::launch, model::toggleDock, model::openDetails),
-            openDrawer = model::openDrawer,
+            app = AppActions(::launch, model::toggleDock, details = {
+                model.openDetails(it)
+                if (overlay.shown) closePanels()
+            }),
+            openDrawer = {
+                if (!showOverlay()) raise()
+                openDrawer()
+            },
+            toggleDrawer = {
+                if (overlay.shown && model.drawerOpen) {
+                    closePanels()
+                } else {
+                    if (!showOverlay()) raise()
+                    if (model.drawerOpen) closePanels() else openDrawer()
+                }
+            },
             closePanels = ::closePanels,
             query = { model.query = it },
             startFocus = { phase, minutes ->
@@ -106,8 +153,36 @@ class MainActivity : ComponentActivity() {
                 requestRole.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
             },
             widgets = home.actions,
+            workspaces = WorkspaceActions(
+                go = { index ->
+                    if (!onTop) closePanels()
+                    // Prima la Home: copre le finestre del workspace che si lascia.
+                    model.goToWorkspace(index, FreeWindows.frame(this), ::raise)
+                },
+                menu = { index, anchor ->
+                    val over = showOverlay()
+                    if (over) {
+                        closePanels()
+                        dotMenu = index to anchor
+                    } else {
+                        raise()
+                    }
+                    over
+                },
+                remove = {
+                    model.removeFromWorkspace(it)
+                    closeEmptyMenu()
+                },
+                clear = {
+                    model.clearWorkspace(it)
+                    closeEmptyMenu()
+                },
+            ),
             wallpapers = WallpaperActions(
-                toggle = model::toggleWallpapers,
+                toggle = {
+                    raise()
+                    model.toggleWallpapers()
+                },
                 pickFolder = {
                     try {
                         pickFolder.launch(null)
@@ -120,6 +195,7 @@ class MainActivity : ComponentActivity() {
             ),
             settings = SettingsActions(
                 toggle = {
+                    raise()
                     home.closePicker()
                     model.toggleSettings()
                 },
@@ -133,8 +209,48 @@ class MainActivity : ComponentActivity() {
                         // Selettore di file disattivato.
                     }
                 },
+                allowOverApps = {
+                    try {
+                        startActivity(OverlayWindow.askPermission(this))
+                    } catch (_: ActivityNotFoundException) {
+                        // Senza quella pagina il permesso non si dà: la beta va avanti nella Home.
+                    }
+                },
+                allowShell = Shell::requestPermission,
+                allowHomeKey = {
+                    try {
+                        startActivity(HomeKey.openSettings())
+                    } catch (_: ActivityNotFoundException) {
+                        // Senza quella pagina i workspace cambiano come prima.
+                    }
+                },
             ),
         )
+
+        overlay = OverlayWindow(this, onBack = ::closePanels) {
+            CorniceTheme {
+                OverApps(
+                    drawer = drawerState(),
+                    themedIcons = model.wallpapers.themedIcons,
+                    menu = dotMenu?.let { (index, anchor) ->
+                        model.workspaceApps[index].takeIf { it.isNotEmpty() }?.let { DotMenu(index, it, anchor) }
+                    },
+                    actions = actions,
+                    onClosing = overlay::letThrough,
+                    // Dopo, non dentro la composizione che si sta per togliere.
+                    onClosed = { window.decorView.post { if (!model.drawerOpen && dotMenu == null) overlay.remove() } },
+                    onHidden = { neverSeen -> window.decorView.post { overlayHidden(neverSeen) } },
+                )
+            }
+        }
+
+        // Il consenso può sparire anche con la Home in vista, e un ripristino può cambiare l'opzione.
+        lifecycleScope.launch {
+            combine(OptionsStore.options, HomeKey.ready) { options, _ -> options }.collect {
+                HomeKey.sync(this@MainActivity)
+                Shell.sync(this@MainActivity, wantsShell(it))
+            }
+        }
 
         setContent {
             val now by rememberNow(60_000)
@@ -143,6 +259,8 @@ class MainActivity : ComponentActivity() {
             val today by FocusTimer.todayMinutes.collectAsStateWithLifecycle()
             val history by FocusTimer.history.collectAsStateWithLifecycle()
             val options by OptionsStore.options.collectAsStateWithLifecycle()
+            val homeKey by HomeKey.ready.collectAsStateWithLifecycle()
+            val shell by Shell.state.collectAsStateWithLifecycle()
             val dock = remember(model.apps, model.dockKeys) { model.dock }
             val seeds by WallpaperPalette.seeds.collectAsStateWithLifecycle()
 
@@ -154,11 +272,9 @@ class MainActivity : ComponentActivity() {
                     HomeState(
                         now = now,
                         battery = battery,
-                        apps = model.apps,
                         dock = dock,
-                        dockKeys = model.dockKeys,
-                        drawerOpen = model.drawerOpen,
-                        query = model.query,
+                        drawer = drawerState(),
+                        drawerOverApps = overlay.shown,
                         focus = focus,
                         todayMinutes = today,
                         isDefaultLauncher = isDefault,
@@ -171,7 +287,16 @@ class MainActivity : ComponentActivity() {
                             battery = battery,
                             sensorNote = remember(model.settingsOpen) { PresenceService.lastStop(this) },
                             message = model.wallpapers.configMessage,
+                            canTile = canTile,
+                            overApps = overApps,
+                            homeKey = homeKey,
+                            shell = shell,
                         ),
+                        workspaces = if (canTile && options.tiling) {
+                            remember(model.apps, model.workspaces) { WorkspaceState(model.workspaces.current, model.workspaceApps) }
+                        } else {
+                            null
+                        },
                         widgets = home.widgets,
                         widgetColors = seeds?.let(::systemColors),
                         widgetPickerOpen = home.pickerOpen,
@@ -186,17 +311,88 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         home.start()
+        model.homeInView(true)
+        @Suppress("DEPRECATION") // Deprecato per chi lo manda, non per chi lo riceve.
+        registerReceiver(leaving, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), RECEIVER_NOT_EXPORTED)
     }
 
     override fun onStop() {
         super.onStop()
         home.stop()
+        unregisterReceiver(leaving)
+        model.homeInView(false)
+        // La Home non si vede più: schermo spento, blocco o un'app a tutto schermo.
+        if (overlay.shown) {
+            closePanels()
+            overlay.remove()
+        }
         // Ogni volta che si lascia la Home: il file è sempre quello dell'ultima sistemazione.
         // A metà di un ripristino no: cancellerebbe dal file i widget che mancano ancora.
         if (!home.busy && !panel.busy) model.saveConfig(home.saved(), panel.saved())
     }
 
+    override fun onDestroy() {
+        overlay.remove()
+        super.onDestroy()
+    }
+
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        onTop = isTopResumedActivity
+        model.homeOnTop(isTopResumedActivity)
+    }
+
+    private val tiling get() = canTile && OptionsStore.options.value.tiling
+
+    private fun wantsShell(options: dev.cornice.launcher.config.Options) = canTile && options.tiling && options.shizukuWindows
+
+    private fun launch(app: AppEntry) =
+        if (tiling) model.launchTiled(app, FreeWindows.frame(this)) else model.launch(app)
+
+    /** Con le finestre affiancate la barra si tocca anche da dietro: i pannelli si aprirebbero coperti. */
+    private fun raise() {
+        if (!tiling) return
+        // Un pannello rimasto aperto dietro le finestre non conta: il tasto lo deve mostrare, non chiudere.
+        if (!onTop) closePanels()
+        model.stopLaunching()
+        FreeWindows.raiseHome(this)
+    }
+
+    /**
+     * Sempre, con la beta accesa: Cornice non sa se davanti ci sono finestre di altre app. Su One UI
+     * restano sopra anche quando l'attività attiva è la Home.
+     */
+    private fun showOverlay(): Boolean {
+        overApps = OverlayWindow.allowed(this)
+        return tiling && overApps && overlay.show()
+    }
+
+    /** Un'app ha nascosto gli overlay: l'elenco passa alla Home, come senza permesso. */
+    private fun overlayHidden(neverSeen: Boolean) {
+        if (!overlay.shown) return
+        overlay.remove()
+        if (neverSeen && model.drawerOpen) {
+            model.stopLaunching()
+            FreeWindows.raiseHome(this)
+        } else {
+            closePanels()
+        }
+    }
+
+    private fun openDrawer() {
+        dotMenu = null
+        model.openDrawer()
+    }
+
+    private fun drawerState() = DrawerState(model.drawerOpen, model.apps, model.dockKeys, model.query)
+
+    /** Un menu senza più voci si chiude da solo, ma resterebbe in attesa di nuove app. */
+    private fun closeEmptyMenu() {
+        dotMenu?.let { (index, _) -> if (model.workspaceApps[index].isEmpty()) dotMenu = null }
+    }
+
     private fun closePanels() {
+        dotMenu = null
         model.closePanels()
         home.closePicker()
     }
@@ -225,12 +421,18 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         isDefault = roles.isRoleHeld(RoleManager.ROLE_HOME)
+        overApps = OverlayWindow.allowed(this)
         FocusTimer.refreshToday(this)
+        HomeKey.sync(this)
+        // Shizuku avviato o installato mentre Cornice era dietro.
+        Shell.sync(this, wantsShell(OptionsStore.options.value))
     }
 
     /** Il tasto Home premuto quando siamo già nella Home. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (FreeWindows.isRaise(intent) || !model.userWentHome()) return
+        model.stopLaunching()
         closePanels()
     }
 

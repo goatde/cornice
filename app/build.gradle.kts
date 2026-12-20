@@ -22,7 +22,7 @@ android {
         minSdk = 34
         // Play Protect blocca gli APK con un target di oltre due versioni sotto l'Android attuale.
         targetSdk = 37
-        versionCode = 17
+        versionCode = 25
         versionName = "0.6.0-dev"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -49,7 +49,11 @@ android {
         }
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        // L'interfaccia del servizio che Shizuku avvia con i poteri della shell.
+        aidl = true
+    }
 }
 
 dependencies {
@@ -65,6 +69,8 @@ dependencies {
     implementation(libs.camera.camera2)
     implementation(libs.camera.lifecycle)
     implementation(libs.mlkit.face)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
 
     testImplementation(libs.junit)
 }
