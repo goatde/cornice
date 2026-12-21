@@ -28,7 +28,8 @@ object FreeWindows {
     /** L'area dei riquadri dentro la cornice: la barra a sinistra resta scoperta, con i pallini da toccare. */
     fun frame(activity: Activity): Frame {
         val metrics = activity.windowManager.maximumWindowMetrics
-        val bars = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars())
+        // Come la cornice: con i gesti la navigazione non si tocca e il bordo in basso è come gli altri.
+        val bars = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.tappableElement())
         // Android tiene le finestre libere sotto la barra di stato: un riquadro che ci entra viene spinto giù.
         val status = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars())
         val bounds = metrics.bounds

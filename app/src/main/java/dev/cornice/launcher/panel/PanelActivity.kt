@@ -43,6 +43,9 @@ import dev.cornice.launcher.ui.rememberBattery
 import dev.cornice.launcher.ui.rememberNow
 import dev.cornice.launcher.wallpaper.WallpaperPalette
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 private const val LOCK_CHECK_MS = 500L
@@ -226,6 +229,7 @@ class PanelActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         PresenceService.panelVisible = true
+        _shown.value = true
         widgets.start()
         refreshLock()
         registerReceiver(onUnlocked, IntentFilter(Intent.ACTION_USER_PRESENT))
@@ -234,6 +238,7 @@ class PanelActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         PresenceService.panelVisible = false
+        _shown.value = false
         widgets.stop()
         unregisterReceiver(onUnlocked)
         val screenOn = getSystemService(PowerManager::class.java).isInteractive
@@ -242,5 +247,11 @@ class PanelActivity : ComponentActivity() {
         if (!screenOn) unlocked = false
         // A schermo spento il servizio resta: decide lui se continuare. Se sei uscito, basta.
         if (isFinishing || screenOn) PresenceService.stop(this)
+    }
+
+    companion object {
+        private val _shown = MutableStateFlow(false)
+        /** Il pannello in vista: la Home toglie di mezzo le finestre affiancate e le riapre dopo. */
+        val shown: StateFlow<Boolean> = _shown.asStateFlow()
     }
 }

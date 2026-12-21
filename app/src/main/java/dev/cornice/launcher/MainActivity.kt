@@ -5,6 +5,7 @@ import android.app.role.RoleManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.lifecycle.lifecycleScope
@@ -148,7 +149,10 @@ class MainActivity : ComponentActivity() {
                 FocusTimer.start(this, phase, minutes)
             },
             stopFocus = { FocusTimer.stop(this) },
-            openPanel = { startActivity(Intent(this, PanelActivity::class.java)) },
+            openPanel = {
+                val open = { startActivity(Intent(this, PanelActivity::class.java)) }
+                if (!hideWindows(panel = true, then = open)) open()
+            },
             becomeDefault = {
                 requestRole.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
             },
@@ -180,7 +184,7 @@ class MainActivity : ComponentActivity() {
             ),
             wallpapers = WallpaperActions(
                 toggle = {
-                    raise()
+                    if (!model.wallpapers.open && !hideWindows(panel = false)) raise()
                     model.toggleWallpapers()
                 },
                 pickFolder = {
@@ -195,7 +199,7 @@ class MainActivity : ComponentActivity() {
             ),
             settings = SettingsActions(
                 toggle = {
-                    raise()
+                    if (!model.settingsOpen && !hideWindows(panel = false)) raise()
                     home.closePicker()
                     model.toggleSettings()
                 },
@@ -297,6 +301,7 @@ class MainActivity : ComponentActivity() {
                         } else {
                             null
                         },
+                        windowHole = if (canTile && options.tiling) model.windowHole else null,
                         widgets = home.widgets,
                         widgetColors = seeds?.let(::systemColors),
                         widgetPickerOpen = home.pickerOpen,
@@ -348,6 +353,28 @@ class MainActivity : ComponentActivity() {
 
     private fun launch(app: AppEntry) =
         if (tiling) model.launchTiled(app, FreeWindows.frame(this)) else model.launch(app)
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (canTile) model.useFrame(FreeWindows.frame(this))
+    }
+
+    /**
+     * Pannello, impostazioni e sfondi si aprono senza le finestre del workspace davanti: con Shizuku si chiudono,
+     * con il servizio di accessibilità si riducono, e tornano quando si torna alla Home. Falso se non si può.
+     */
+    private fun hideWindows(panel: Boolean, then: () -> Unit = {}): Boolean {
+        if (!tiling) {
+            then()
+            return true
+        }
+        // L'elenco sopra le app si chiuderebbe da solo al tasto Home, portandosi dietro il pannello appena aperto.
+        if (overlay.shown) {
+            closePanels()
+            overlay.remove()
+        }
+        return model.hideWindows(panel, then)
+    }
 
     /** Con le finestre affiancate la barra si tocca anche da dietro: i pannelli si aprirebbero coperti. */
     private fun raise() {
@@ -420,6 +447,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (canTile) model.useFrame(FreeWindows.frame(this))
         isDefault = roles.isRoleHeld(RoleManager.ROLE_HOME)
         overApps = OverlayWindow.allowed(this)
         FocusTimer.refreshToday(this)

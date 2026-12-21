@@ -1,6 +1,15 @@
 package dev.cornice.launcher
 
 import android.app.Application
+import android.app.KeyguardManager
+import android.content.Context
+import android.os.PowerManager
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.core.content.edit
+import dev.cornice.launcher.panel.PanelActivity
+import dev.cornice.launcher.tiling.HomeView
+import dev.cornice.launcher.tiling.Parking
+import kotlinx.coroutines.CancellationException
 import android.app.WallpaperManager
 import android.net.Uri
 import android.os.Handler
@@ -100,10 +109,19 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private var bound = emptyMap<String, Int>()
     /** Lo scarto di One UI sui ridimensionamenti, visto in questa sessione. */
     private var shift = Shift()
-    /** Sopra quest'altezza Android non lascia salire le finestre, se lo si è visto: i riquadri partono da qui. */
-    private var floor = Int.MIN_VALUE
+    /**
+     * Sopra quest'altezza Android non lascia salire le finestre, se lo si è visto: i riquadri partono da qui, e la
+     * cornice li segue. Si ricorda per ogni area, così vale anche quando Shizuku non c'è.
+     */
+    private var floor by mutableIntStateOf(Int.MIN_VALUE)
     /** L'ultima area dei riquadri arrivata dalla Home: serve quando un'app si chiude da sola. */
-    private var frame: Frame? = null
+    private var frame by mutableStateOf<Frame?>(null)
+    /** Le finestre tolte di mezzo per un pannello di Cornice. */
+    private var parking by mutableStateOf(Parking())
+    private val tilingPrefs = application.getSharedPreferences("tiling", Context.MODE_PRIVATE)
+    private val canTile = FreeWindows.supported(application)
+    private val power = application.getSystemService(PowerManager::class.java)
+    private val keyguard = application.getSystemService(KeyguardManager::class.java)
     private val wallpaperManager = WallpaperManager.getInstance(application)
     private val onColors = WallpaperManager.OnColorsChangedListener { _, which ->
         if (which and WallpaperManager.FLAG_SYSTEM != 0) refreshPalette()
@@ -131,6 +149,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val dock: List<AppEntry>
         get() = apps.associateBy { it.key }.let { byKey -> dockKeys.mapNotNull(byKey::get) }
 
+    /**
+     * Il foro della cornice quando ci sono app affiancate, in pixel dello schermo: attorno all'area dove stanno
+     * davvero le finestre. Null senza finestre, e allora la cornice è quella di sempre.
+     */
+    val windowHole: Tile?
+        get() = frame?.takeIf { !parking.parked && workspaces.shown.any { it != null } }?.below(floor)?.hole
+
     val workspaceApps: List<List<AppEntry>>
         get() = apps.associateBy { it.key }.let { byKey -> workspaces.apps.map { it.mapNotNull(byKey::get) } }
 
@@ -139,6 +164,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         wallpaperManager.addOnColorsChangedListener(onColors, Handler(Looper.getMainLooper()))
         refreshPalette()
         viewModelScope.launch { watchWindows() }
+        PanelActivity.shown.onEach(::panelShown).launchIn(viewModelScope)
     }
 
     private fun refreshPalette() {
@@ -153,6 +179,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closePanels() {
+        shut()
+        reopenIfBack()
+    }
+
+    private fun shut() {
         drawerOpen = false
         settingsOpen = false
         query = ""
@@ -196,16 +227,19 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleSettings() {
         val open = !settingsOpen
-        closePanels()
+        shut()
         settingsOpen = open
+        reopenIfBack()
     }
 
     fun toggleWallpapers() {
         val open = !wallpapers.open
-        closePanels()
-        if (!open) return
-        wallpapers = wallpapers.copy(open = true)
-        listWallpapers()
+        shut()
+        if (open) {
+            wallpapers = wallpapers.copy(open = true)
+            listWallpapers()
+        }
+        reopenIfBack()
     }
 
     fun useWallpaperFolder(uri: Uri) {
@@ -248,16 +282,26 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Avvia solo l'app scelta, nel suo posto. Se porta a un altro workspace, tornano davanti anche le altre. */
     fun launchTiled(app: AppEntry, frame: Frame) {
-        this.frame = frame
-        closePanels()
+        useFrame(frame)
+        shut()
+        if (parking.parked) {
+            // Le altre app del workspace erano tolte di mezzo: tornano insieme a quella scelta.
+            parking = Parking()
+            keepWorkspaces(workspaces.only(apps.mapTo(HashSet()) { it.key }).open(app.key))
+            if (Shell.active) arrangeWithShell(frame) else openWindows(allShown(), tilesOf(frame), chosen = app.key)
+            return
+        }
         if (Shell.active) {
             launchWithShell(app, frame)
             return
         }
         keepWorkspaces(workspaces.only(apps.mapTo(HashSet()) { it.key }).open(app.key))
         // Parte solo l'app scelta, più quelle che un tocco sul pallino non ha ancora avviato.
-        openWindows(waiting, frame.fixed, chosen = app.key)
+        openWindows(waiting, tilesOf(frame), chosen = app.key)
     }
+
+    /** I posti fissi, sotto l'altezza dove Android lascia salire le finestre. */
+    private fun tilesOf(frame: Frame) = frame.below(floor).fixed
 
     /**
      * Riporta davanti tutte le app del workspace. Con Shizuku le app degli altri workspace si chiudono e quelle
@@ -266,7 +310,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
      * si usa [raise].
      */
     fun goToWorkspace(index: Int, frame: Frame, raise: () -> Unit) {
-        this.frame = frame
+        useFrame(frame)
+        parking = Parking()
         if (Shell.active) {
             keepWorkspaces(workspaces.go(index))
             arrangeWithShell(frame)
@@ -275,7 +320,87 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val pressed = index != workspaces.current && pressHome()
         if (!pressed) raise()
         keepWorkspaces(workspaces.go(index))
-        openWindows(allShown(), frame.fixed)
+        openWindows(allShown(), tilesOf(frame))
+    }
+
+    /** L'area dei riquadri della Home, a ogni ritorno e rotazione. */
+    fun useFrame(next: Frame) {
+        if (next == frame) return
+        if (next.area != frame?.area) floor = tilingPrefs.getInt(floorKey(next), Int.MIN_VALUE)
+        frame = next
+    }
+
+    private fun floorKey(frame: Frame) = "floor:${frame.area.left},${frame.area.right},${frame.area.bottom}"
+
+    private fun tilingOn() = canTile && OptionsStore.options.value.tiling
+
+    /**
+     * Toglie di mezzo le finestre del workspace prima di un pannello di Cornice, poi fa [then]. Con Shizuku le
+     * chiude (e libera la RAM), con il servizio di accessibilità le riduce. Falso se non può: niente Shizuku né
+     * servizio, e allora [then] tocca a chi chiama.
+     */
+    fun hideWindows(panel: Boolean, then: () -> Unit): Boolean {
+        val next = if (panel) parking.forPanel() else parking.forSettings()
+        if (parking.parked || !tilingOn() || allShown().isEmpty()) {
+            if (parking.parked) parking = next
+            then()
+            return true
+        }
+        val hide: suspend () -> Unit = when {
+            Shell.active -> ::closeShown
+            pressHome() -> ::awaitHome
+            else -> return false
+        }
+        stopLaunching()
+        parking = next
+        launching = viewModelScope.launch {
+            try {
+                hide()
+                then()
+            } catch (e: CancellationException) {
+                // Il pannello non si aprirà più: basta la Home per riavere le finestre.
+                parking = parking.panelSeen()
+                throw e
+            }
+        }
+        return true
+    }
+
+    /** Con Shizuku: chiude le finestre del workspace in vista, che resta com'è. */
+    private suspend fun closeShown() {
+        val shown = allShown()
+        val tasks = shellTasks() ?: return
+        for (id in toClose(shown, bound, tasks)) closeTask(id)
+        bound = bound - shown
+    }
+
+    private fun panelShown(shown: Boolean) {
+        if (!shown) return reopenIfBack()
+        if (parking.waitingPanel) {
+            parking = parking.panelSeen()
+        } else if (!parking.parked && tilingOn() && Shell.active && allShown().isNotEmpty()) {
+            // Aperto da solo (risveglio, sensore): lo si vede solo se le finestre si chiudono. Il tasto Home no,
+            // porterebbe la Home sopra il pannello.
+            stopLaunching()
+            parking = Parking(parked = true)
+            launching = viewModelScope.launch { closeShown() }
+        }
+    }
+
+    /** Riapre le finestre tolte di mezzo, se l'utente è tornato alla Home. */
+    private fun reopenIfBack() {
+        val home = HomeView(
+            front = inView.value && onTop.value,
+            screenReady = power.isInteractive && !keyguard.isKeyguardLocked,
+            panelShown = PanelActivity.shown.value,
+            homePanels = settingsOpen || wallpapers.open,
+        )
+        if (!parking.reopen(home)) return
+        parking = Parking()
+        val frame = frame ?: return
+        if (!tilingOn()) return
+        Log.i(HomeKey.TAG, "Riapro il workspace ${workspaces.current + 1}")
+        if (Shell.active) arrangeWithShell(frame) else openWindows(allShown(), tilesOf(frame))
     }
 
     /** Il tasto Home, con il servizio di accessibilità. */
@@ -345,6 +470,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             floorOf(tile, before, actual)?.takeIf { it > floor }?.let {
                 Log.i(Shell.TAG, "Le finestre non salgono sopra $it: i riquadri partono da lì")
                 floor = it
+                frame?.let { frame -> tilingPrefs.edit { putInt(floorKey(frame), it) } }
             }
             val next = shift.learn(asked, tile, before, actual)
             if (next == shift) return
@@ -491,10 +617,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         while (true) {
             delay(WATCH_MS)
             if (!Shell.active) fresh = true
-            if (!Shell.active || launching?.isActive == true || workspaces.shown.all { it == null }) continue
+            // Con le finestre tolte di mezzo mancano tutte, ma non le ha chiuse l'utente.
+            if (!Shell.active || parking.parked || launching?.isActive == true || workspaces.shown.all { it == null }) continue
             val tasks = shellTasks() ?: continue
             // Una fila partita durante la lettura ha la precedenza.
-            if (launching?.isActive == true) continue
+            if (launching?.isActive == true || parking.parked) continue
             if (relink(tasks) || fresh) frame?.let { tidy(it, tasks) }
             fresh = false
         }
@@ -508,10 +635,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun homeInView(visible: Boolean) {
         inView.value = visible
+        reopenIfBack()
     }
 
     fun homeOnTop(top: Boolean) {
         onTop.value = top
+        reopenIfBack()
     }
 
     /** Avvia le finestre una alla volta: la prima subito, se non ce n'è un'altra ancora in movimento. */

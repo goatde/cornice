@@ -2,7 +2,7 @@
 
 What changed in each published version. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.6.0
 
 ### Added
 
@@ -27,6 +27,12 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
   The tiles stay below the status bar, where Android leaves windows alone, so windows that are moved
   line up with windows that are opened. If the system still shifts resized windows, Cornice measures
   the shift and corrects it.
+  With apps side by side, the frame follows the windows: the same gap between the windows and the
+  frame as between two windows, on every side. The panel, the settings and the wallpapers no longer
+  open under the windows: Cornice puts the workspace away first (with Shizuku it closes its apps,
+  with the accessibility service it minimises them) and brings it back when you return to the home
+  screen. When the panel opens by itself, with the screen off or locked, the apps come back only once
+  you are on the home screen again.
 
 ### Changed
 
@@ -47,6 +53,9 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
   counts for ten minutes.
 - A widget added next to another one ended up on the last page when Android closed the panel
   during its setup.
+- The bottom edge of the frame was thicker than the others with gesture navigation.
+- The keyboard, of Cornice or of another app, no longer squeezes the home screen: only the app list
+  moves above it.
 
 ## 0.5.0
 

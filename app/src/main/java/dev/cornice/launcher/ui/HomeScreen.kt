@@ -9,6 +9,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,10 +17,12 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.LocalContentColor
@@ -40,6 +43,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.round
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -48,7 +54,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import android.util.SparseIntArray
+import androidx.compose.ui.platform.LocalDensity
 import dev.cornice.launcher.apps.AppEntry
+import dev.cornice.launcher.tiling.Tile
+import dev.cornice.launcher.tiling.holeInsets
 import dev.cornice.launcher.widgets.MEDIA_WIDGET
 import dev.cornice.launcher.widgets.PlacedWidget
 import dev.cornice.launcher.focus.FocusState
@@ -70,6 +79,8 @@ data class HomeState(
     val settings: SettingsState,
     /** Null se le finestre affiancate sono spente. */
     val workspaces: WorkspaceState?,
+    /** Il foro della cornice attorno alle app affiancate, in pixel dello schermo; null senza. */
+    val windowHole: Tile? = null,
     val widgets: List<PlacedWidget>,
     val widgetColors: SparseIntArray?,
     val widgetPickerOpen: Boolean,
@@ -101,11 +112,25 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
         LocalContentColor provides MaterialTheme.colorScheme.onSurface,
         LocalThemedIcons provides state.wallpapers.themedIcons,
     ) {
-        BoxWithConstraints(
-            Modifier
-                .fillMaxSize()
-                .wallpaperFrame(MaterialTheme.colorScheme.surfaceContainer, insets),
-        ) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // Solo il disegno segue le finestre: widget, dock e pannelli restano dove sono. Il foro è in pixel
+            // dello schermo, e la Home non parte sempre da 0: con la barra di stato in vista scende sotto.
+            val hole = state.windowHole
+            var corner by remember { mutableStateOf<IntRect?>(null) }
+            val at = corner
+            val drawn = if (hole == null || at == null) insets else {
+                with(LocalDensity.current) {
+                    holeInsets(hole, Tile(at.left, at.top, at.right, at.bottom)).let { (l, t, r, b) ->
+                        FrameInsets(l.toDp(), t.toDp(), r.toDp(), b.toDp())
+                    }
+                }
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { corner = IntRect(it.positionOnScreen().round(), it.size) }
+                    .wallpaperFrame(MaterialTheme.colorScheme.surfaceContainer, drawn),
+            )
             val panelHeight = (maxHeight - insets.top - insets.bottom) * 0.94f
             val roomy = maxWidth > 900.dp
             val widgetBounds = remember { mutableStateMapOf<Int, Rect>() }
@@ -277,14 +302,20 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
     }
 }
 
-/** Quanto spazio prendono in basso la navigazione e la tastiera. */
+/**
+ * Quanto spazio prendono in basso i tasti di navigazione. Con i gesti la barra non si tocca e la cornice resta
+ * spessa come sugli altri lati: la maniglia si disegna sopra. La tastiera non conta: la Home non si deforma.
+ */
 @Composable
-fun systemBottom(): Dp =
-    WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
+fun systemBottom(): Dp = WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding()
 
 fun frameInsets(systemBottom: Dp) = FrameInsets(bottom = maxOf(EdgeWidth, systemBottom))
 
-/** L'elenco che sale dal bordo in basso, uguale nella Home e sopra le app. */
+/**
+ * L'elenco che sale dal bordo in basso, uguale nella Home e sopra le app. Con la tastiera aperta sale sopra di
+ * lei, e solo lui: [systemBottom] è già tolto dal riquadro che lo contiene.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BoxScope.SlidingDrawer(
     slide: MutableTransitionState<Boolean>,
@@ -299,6 +330,7 @@ fun BoxScope.SlidingDrawer(
         enter = slideInVertically { it },
         exit = slideOutVertically { it },
     ) {
+        val typing = WindowInsets.isImeVisible
         Drawer(
             apps = state.apps,
             dockKeys = state.dockKeys,
@@ -306,9 +338,11 @@ fun BoxScope.SlidingDrawer(
             onQuery = actions.query,
             actions = actions.app,
             modifier = Modifier
+                .consumeWindowInsets(PaddingValues(bottom = systemBottom))
+                .imePadding()
                 .widthIn(max = if (roomy) 820.dp else 700.dp)
                 .fillMaxWidth()
-                .fillMaxHeight(if (systemBottom > 200.dp) 1f else 0.82f)
+                .fillMaxHeight(if (typing) 1f else 0.82f)
                 .pointerInput(Unit) { detectTapGestures { } },
         )
     }
