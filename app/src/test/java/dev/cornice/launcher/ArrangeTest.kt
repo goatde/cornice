@@ -1,5 +1,6 @@
 package dev.cornice.launcher
 
+import dev.cornice.launcher.tiling.strayed
 import dev.cornice.launcher.tiling.FREEFORM
 import dev.cornice.launcher.tiling.Frame
 import dev.cornice.launcher.tiling.floorOf
@@ -40,6 +41,25 @@ class ArrangeTest {
         assertEquals(Tile(107, 49, 996, 1191), left)
         assertEquals(Tile(1004, 49, 1893, 616), top)
         assertEquals(Tile(1004, 624, 1893, 1191), bottom)
+    }
+
+    @Test fun `la quarta va sotto la prima e le altre due non si muovono`() {
+        val three = arrange(area, gap, 3)
+        val four = arrange(area, gap, 4)
+        assertEquals(three.drop(1), four.subList(1, 3))
+        assertEquals(three[0].copy(bottom = three[1].bottom), four[0])
+        assertEquals(three[0].copy(top = three[2].top), four[3])
+    }
+
+    @Test fun `una finestra spostata a mano torna, ma solo da ferma`() {
+        val old = Tile(0, 0, 100, 100)
+        val now = Tile(0, 0, 80, 80)
+        val tasks = listOf(ShellTask(7, FREEFORM, true, now, "a/a.Main"))
+        val wrong = listOf(7 to old)
+        assertEquals(emptyList<Any>(), strayed(wrong, tasks, mapOf(7 to old), emptyMap()))
+        assertEquals(wrong, strayed(wrong, tasks, mapOf(7 to now), mapOf(7 to old)))
+        // Android la tiene lì: riprovare ogni secondo non servirebbe.
+        assertEquals(emptyList<Any>(), strayed(wrong, tasks, mapOf(7 to now), mapOf(7 to now)))
     }
 
     @Test fun `nessuna app, nessun riquadro`() = assertEquals(emptyList<Tile>(), arrange(area, gap, 0))

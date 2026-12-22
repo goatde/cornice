@@ -1,8 +1,10 @@
 package dev.cornice.launcher.tiling
 
 const val WORKSPACES = 3
-/** I posti di ogni workspace. */
-const val TILES = 3
+/** I posti di ogni workspace. Il quarto c'è solo quando Cornice può spostare le finestre aperte. */
+const val TILES = 4
+/** I posti fissi, senza Shizuku. */
+const val FIXED_TILES = 3
 
 private val Empty = List<String?>(TILES) { null }
 
@@ -18,13 +20,13 @@ data class Workspaces(val current: Int = 0, val slots: List<List<String?>> = Lis
 
     /**
      * Un'app scelta dall'elenco va sempre nel workspace attuale, nel primo posto libero; se è pieno prende
-     * il posto dell'ultima. Se stava in un altro workspace, lì si libera il suo posto.
+     * il posto dell'ultima. Se stava in un altro workspace, lì si libera il suo posto. [places]: quanti posti si usano.
      */
-    fun open(key: String): Workspaces {
+    fun open(key: String, places: Int = TILES): Workspaces {
         if (key in shown) return this
         val moved = keep { it != key }
-        val free = moved.shown.indexOf(null)
-        return moved.put(current, if (free >= 0) free else TILES - 1, key)
+        val free = moved.shown.take(places).indexOf(null)
+        return moved.put(current, if (free >= 0) free else places - 1, key)
     }
 
     fun close(key: String) = keep { it != key }

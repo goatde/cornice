@@ -20,7 +20,10 @@ data class Frame(val area: Tile, val gap: Int) {
 fun holeInsets(hole: Tile, home: Tile) =
     listOf(hole.left - home.left, hole.top - home.top, home.right - hole.right, home.bottom - hole.bottom).map { it.coerceAtLeast(0) }
 
-/** I riquadri per il numero di app: tutta l'area, due metà, oppure la metà sinistra e due quarti a destra. */
+/**
+ * I riquadri per il numero di app: tutta l'area, due metà, la metà sinistra e due quarti a destra, quattro quarti.
+ * La quarta va sotto la prima, così le altre due non si muovono.
+ */
 fun arrange(area: Tile, gap: Int, count: Int): List<Tile> = when (count) {
     0 -> emptyList()
     1 -> listOf(area)
@@ -28,7 +31,11 @@ fun arrange(area: Tile, gap: Int, count: Int): List<Tile> = when (count) {
         val left = area.copy(right = (area.left + area.right - gap) / 2)
         listOf(left, area.copy(left = left.right + gap))
     }
-    else -> tiles(area, gap)
+    3 -> tiles(area, gap)
+    else -> {
+        val (left, top, bottom) = tiles(area, gap)
+        listOf(left.copy(bottom = top.bottom), top, bottom, left.copy(top = bottom.top))
+    }
 }
 
 /** Un task come lo vede la shell. Viaggia come riga di testo tra il servizio di Shizuku e Cornice. */
@@ -90,6 +97,17 @@ fun moves(order: List<String>, tiles: List<Tile>, bound: Map<String, Int>, tasks
     order.zip(tiles).mapNotNull { (key, tile) ->
         val task = bound[key]?.let { id -> tasks.find { it.id == id } }
         task?.takeIf { it.free && !it.bounds.fits(tile) }?.let { it.id to tile }
+    }
+
+/**
+ * Le finestre che l'utente ha spostato o ridimensionato, spesso per sbaglio tirando giù le notifiche. Solo quelle
+ * ferme da una lettura all'altra ([seen]), per non litigare con il dito, e mai quelle rimaste dove Android le ha
+ * volute l'ultima volta che Cornice le ha messe a posto ([resting]).
+ */
+fun strayed(wrong: List<Pair<Int, Tile>>, tasks: List<ShellTask>, seen: Map<Int, Tile>, resting: Map<Int, Tile>) =
+    wrong.filter { (id, _) ->
+        val task = tasks.find { it.id == id }
+        task != null && task.visible && seen[id] == task.bounds && resting[id] != task.bounds
     }
 
 /**

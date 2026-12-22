@@ -1,5 +1,6 @@
 package dev.cornice.launcher
 
+import dev.cornice.launcher.tiling.FIXED_TILES
 import dev.cornice.launcher.tiling.Tile
 import dev.cornice.launcher.tiling.Workspaces
 import dev.cornice.launcher.tiling.tiles
@@ -23,15 +24,19 @@ class WorkspacesTest {
     }
 
     @Test fun `pieno, prende il posto dell'ultima e non cambia workspace`() {
-        val all = of("a", "b", "c", "z")
-        assertEquals(listOf("a", "b", "z"), all.shown)
+        val all = of("a", "b", "c", "d", "z")
+        assertEquals(listOf("a", "b", "c", "z"), all.shown)
         assertEquals(0, all.current)
+    }
+
+    @Test fun `con i posti fissi la quarta prende il posto della terza`() {
+        assertEquals(listOf("a", "b", "z", null), of("a", "b", "c").open("z", FIXED_TILES).shown)
     }
 
     @Test fun `il posto lasciato libero lo prende la prossima, le altre non si muovono`() {
         val all = of("a", "b", "c").close("a")
-        assertEquals(listOf(null, "b", "c"), all.shown)
-        assertEquals(listOf("d", "b", "c"), all.open("d").shown)
+        assertEquals(listOf(null, "b", "c", null), all.shown)
+        assertEquals(listOf("d", "b", "c", null), all.open("d").shown)
     }
 
     @Test fun `svuotare libera solo quel workspace e non cambia quello attuale`() {
@@ -41,7 +46,7 @@ class WorkspacesTest {
     }
 
     @Test fun `un'app disinstallata libera il suo posto`() =
-        assertEquals(listOf("a", null, "c"), of("a", "b", "c").only(setOf("a", "c")).shown)
+        assertEquals(listOf("a", null, "c", null), of("a", "b", "c").only(setOf("a", "c")).shown)
 
     @Test fun `una nuova app si avvia da sola, nel suo posto`() =
         assertEquals(listOf("c" to 2), of("a", "b", "c").launches(emptySet(), "c"))

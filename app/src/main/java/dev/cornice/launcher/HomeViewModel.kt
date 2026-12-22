@@ -7,6 +7,9 @@ import android.os.PowerManager
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.core.content.edit
 import dev.cornice.launcher.panel.PanelActivity
+import dev.cornice.launcher.tiling.FIXED_TILES
+import dev.cornice.launcher.tiling.TILES
+import dev.cornice.launcher.tiling.strayed
 import dev.cornice.launcher.tiling.HomeView
 import dev.cornice.launcher.tiling.Parking
 import kotlinx.coroutines.CancellationException
@@ -107,6 +110,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val homeComing = MutableStateFlow(0)
     /** Con Shizuku: il task di ogni app dei workspace, legato dopo l'avvio. */
     private var bound = emptyMap<String, Int>()
+    /** Dove è rimasta ogni finestra l'ultima volta che Cornice l'ha messa a posto. */
+    private val resting = HashMap<Int, Tile>()
     /** Lo scarto di One UI sui ridimensionamenti, visto in questa sessione. */
     private var shift = Shift()
     /**
@@ -290,7 +295,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         parking = Parking()
         if (closed) {
             // Le altre app del workspace le aveva chiuse Cornice: tornano insieme a quella scelta.
-            keepWorkspaces(workspaces.only(apps.mapTo(HashSet()) { it.key }).open(app.key))
+            keepWorkspaces(workspaces.only(apps.mapTo(HashSet()) { it.key }).open(app.key, if (Shell.active) TILES else FIXED_TILES))
             if (Shell.active) arrangeWithShell(frame) else openWindows(allShown(), tilesOf(frame), chosen = app.key)
             return
         }
@@ -298,7 +303,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             launchWithShell(app, frame)
             return
         }
-        keepWorkspaces(workspaces.only(apps.mapTo(HashSet()) { it.key }).open(app.key))
+        keepWorkspaces(workspaces.only(apps.mapTo(HashSet()) { it.key }).open(app.key, FIXED_TILES))
         // Parte solo l'app scelta, più quelle che un tocco sul pallino non ha ancora avviato.
         openWindows(waiting, tilesOf(frame), chosen = app.key)
     }
@@ -474,6 +479,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
      * 22 px più in basso di quelle avviate): lo scarto visto si toglie da questo e dai ridimensionamenti dopo.
      */
     private suspend fun place(id: Int, tile: Tile) {
+        move(id, tile)
+        shellTasks()?.find { it.id == id }?.let { resting[id] = it.bounds }
+    }
+
+    private suspend fun move(id: Int, tile: Tile) {
         repeat(2) {
             val before = shellTasks()?.find { it.id == id }?.bounds ?: return
             val asked = shift.ask(tile)
@@ -520,7 +530,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Con Shizuku. Restano aperte solo le finestre del workspace in vista, al massimo 3: le 5 finestre libere di
+     * Con Shizuku. Restano aperte solo le finestre del workspace in vista, al massimo 4: le 5 finestre libere di
      * One UI non si raggiungono, e un'app che esce dal workspace pieno si chiude. Le finestre già aperte si
      * spostano prima, così la nuova trova libero il suo posto e non viene spinta di lato.
      */
@@ -530,7 +540,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             val tasks = shellTasks()
             if (tasks == null) {
                 // Shizuku si è fermato proprio ora: come senza.
-                keepWorkspaces(workspaces.only(apps.mapTo(HashSet()) { it.key }).open(app.key))
+                keepWorkspaces(workspaces.only(apps.mapTo(HashSet()) { it.key }).open(app.key, FIXED_TILES))
                 openWindows(emptySet(), frame.fixed, chosen = app.key)
                 return@launch
             }
@@ -634,6 +644,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun watchWindows() {
         // Quando Shizuku arriva (o torna) le finestre aperte senza di lui vanno messe nei riquadri.
         var fresh = true
+        var seen = emptyMap<Int, Tile>()
         while (true) {
             delay(WATCH_MS)
             if (!Shell.active) fresh = true
@@ -648,7 +659,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 if (tasks.none { it.visible && it.id in bound.values }) continue
                 minimised = false
             }
-            if (changed || fresh) frame?.let { tidy(it, tasks) }
+            resting.keys.retainAll(tasks.mapTo(HashSet()) { it.id })
+            frame?.let { frame ->
+                if (changed || fresh) return@let tidy(frame, tasks)
+                val (order, tiles) = shownTiles(frame)
+                for ((id, tile) in strayed(moves(order, tiles, bound, tasks), tasks, seen, resting)) {
+                    Log.i(Shell.TAG, "Task $id spostato a mano: torna al suo posto")
+                    place(id, tile)
+                }
+            }
+            seen = tasks.associate { it.id to it.bounds }
             fresh = false
         }
     }
@@ -686,7 +706,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 val app = apps.find { it.key == key } ?: continue
                 lastLaunch = SystemClock.uptimeMillis()
                 Log.i(HomeKey.TAG, "Avvio ${app.label} nel posto $slot")
-                repository.launch(app, FreeWindows.options(tiles[slot]))
+                repository.launch(app, FreeWindows.options(tiles.getOrElse(slot) { tiles.last() }))
             }
             waiting = emptySet()
         }
