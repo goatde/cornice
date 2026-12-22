@@ -23,3 +23,16 @@ data. Build the older code with a higher `versionCode` and the same signing key,
 
 Android shows what other apps play only to apps with that access. Cornice turns off every notification
 category in its manifest, so it receives none.
+
+## The panel does not turn the screen back on when I return
+
+Check these in order:
+
+- The tablet is charging. On battery the sensor stops after a while, 30 minutes unless you changed it.
+- Cornice is the default home app.
+- Android's screen saver is off. While charging it starts instead of turning the screen off, and it
+  stops the sensor.
+- There is enough light: in the dark the camera cannot see anyone.
+
+If it still stays off, allow it by hand from a computer:
+`adb shell appops set dev.cornice.launcher TURN_SCREEN_ON allow`.

@@ -257,7 +257,7 @@ class PresenceService : LifecycleService() {
     /**
      * Due strade, perché nessuna è garantita. Aprire il pannello, che ha turnScreenOn nel manifest,
      * dallo sfondo è permesso solo all'app Home. Il wake lock funziona anche senza, ma un produttore
-     * o un Android futuro può pretendere TURN_SCREEN_ON, che si concede solo a mano (vedi README).
+     * o un Android futuro può pretendere TURN_SCREEN_ON, che si concede solo a mano (vedi docs/FAQ.md).
      */
     @Suppress("DEPRECATION")
     private fun wakeScreen() {
