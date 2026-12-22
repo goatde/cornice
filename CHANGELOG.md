@@ -25,6 +25,7 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 
 ### Fixed
 
+- With Shizuku, an app closed just before switching workspace no longer starts again when you come back.
 - With Shizuku, Cornice finds its open windows again after Android restarts it. They used to be left on their own.
 - With Shizuku, a new app could take the large left half after another one was closed. It now goes last.
 - The list of widgets no longer stutters while it draws the previews.

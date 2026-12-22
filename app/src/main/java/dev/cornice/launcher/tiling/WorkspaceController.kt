@@ -397,18 +397,52 @@ class WorkspaceController(context: Context, private val scope: CoroutineScope, p
     private fun arrangeWithShell(frame: Frame) {
         stopLaunching()
         minimised = false
-        val (order, tiles) = shownTiles(frame)
-        waiting = order.toSet()
+        waiting = allShown()
         launching = scope.launch {
-            val tasks = shellTasks().orEmpty()
-            follow(order, tasks)
-            val inPlace = tasks.filter { it.free && (it.visible || it.id in hidden) }.mapTo(HashSet()) { it.id }
-            showOnly(order.toSet(), tasks)
-            val (open, starting) = order.zip(tiles).partition { (key, _) -> bound[key] in inPlace }
-            waiting = waiting - open.mapTo(HashSet()) { it.first }
-            for ((id, tile) in moves(open.map { it.first }, open.map { it.second }, bound, tasks)) placer.place(id, tile)
-            if (launchInTurn(starting)) settle()
+            val tasks = shellTasks()
+            // Il controllo di ogni secondo può non aver ancora visto un'app chiusa subito prima di cambiare.
+            tasks?.let(::loseHidden)
+            tasks?.let(::forgetClosed)
+            val (order, tiles) = shownTiles(frame)
+            waiting = order.toSet()
+            arrange(order, tiles, tasks.orEmpty())
         }
+    }
+
+    private suspend fun arrange(order: List<String>, tiles: List<Tile>, tasks: List<ShellTask>) {
+        follow(order, tasks)
+        val inPlace = tasks.filter { it.free && (it.visible || it.id in hidden) }.mapTo(HashSet()) { it.id }
+        showOnly(order.toSet(), tasks)
+        val (open, starting) = order.zip(tiles).partition { (key, _) -> bound[key] in inPlace }
+        waiting = waiting - open.mapTo(HashSet()) { it.first }
+        for ((id, tile) in moves(open.map { it.first }, open.map { it.second }, bound, tasks)) placer.place(id, tile)
+        if (launchInTurn(starting)) settle()
+    }
+
+    /** Toglie dai workspace, anche da quello appena lasciato, le app chiuse dall'utente. */
+    private fun forgetClosed(tasks: List<ShellTask>) {
+        val closed = closedByUser(bound, hidden.keys, tasks)
+        if (closed.isEmpty()) return
+        Log.i(Shell.TAG, "Chiuse prima di cambiare: ${closed.joinToString()}")
+        bound = bound - closed
+        workspaces = closed.fold(workspaces) { all, key -> all.close(key) }
+    }
+
+    /**
+     * Finestre nascoste che non ci sono più: le ha chiuse Android, e la loro app riparte tornando nel workspace. Se
+     * però sono sparite appena nascoste, le stava chiudendo l'utente.
+     */
+    private fun loseHidden(tasks: List<ShellTask>) {
+        val lost = hidden - tasks.mapTo(HashSet()) { it.id }
+        if (lost.isEmpty()) return
+        val now = SystemClock.uptimeMillis()
+        val keys = bound.filterValues(lost::containsKey)
+        val closed = keys.filterValues { lost.getValue(it).wasClosing(now) }.keys
+        hidden -= lost.keys
+        bound = bound - keys.keys
+        if (closed.isEmpty()) return
+        Log.i(Shell.TAG, "Chiuse mentre si cambiava: ${closed.joinToString()}")
+        workspaces = closed.fold(workspaces) { all, key -> all.close(key) }
     }
 
     /**
@@ -487,7 +521,7 @@ class WorkspaceController(context: Context, private val scope: CoroutineScope, p
      * schermo, o ce n'è un'altra davanti, si mostra e basta, e non è più dei workspace.
      */
     private suspend fun showOpened(tasks: List<ShellTask>): Boolean {
-        hidden.keys.retainAll(tasks.mapTo(HashSet()) { it.id })
+        loseHidden(tasks)
         val now = SystemClock.uptimeMillis()
         val task = tasks.filter { hidden[it.id]?.opened(it, now) == true }.maxByOrNull { it.active } ?: return false
         Log.i(Shell.TAG, "Task ${task.id} aperto da fuori")
@@ -513,7 +547,8 @@ class WorkspaceController(context: Context, private val scope: CoroutineScope, p
             delay(WATCH_MS)
             if (!Shell.active) {
                 fresh = true
-                // Le chiude il servizio della shell quando si ferma.
+                // Le chiude il servizio della shell quando si ferma: non l'utente.
+                bound = bound.filterValues { it !in hidden }
                 hidden.clear()
                 continue
             }

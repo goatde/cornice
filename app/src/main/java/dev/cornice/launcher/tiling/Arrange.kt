@@ -4,6 +4,8 @@ package dev.cornice.launcher.tiling
 const val FREEFORM = 5
 /** Di quanto può sbagliare una finestra prima che Cornice la rimetta a posto. */
 private const val SLACK = 2
+/** Una finestra sparita così presto dopo che Cornice l'ha nascosta la stava già chiudendo l'utente. */
+private const val CLOSING_MS = 4_000L
 /** Quanto ci mette un'app appena nascosta a fermarsi. */
 private const val HIDING_MS = 1_500L
 
@@ -120,6 +122,15 @@ fun orphans(tasks: List<ShellTask>, installed: Collection<String>, frame: Frame)
 /** Tra i centri, raddoppiata per restare negli interi. */
 private fun Tile.distance(other: Tile) = kotlin.math.abs(left + right - other.left - other.right) + kotlin.math.abs(top + bottom - other.top - other.bottom)
 
+/**
+ * Le app che l'utente ha chiuso: avevano un task e non c'è più. Quelle in [hidden] no: se spariscono le ha chiuse
+ * Android per la memoria, e tornano con il loro workspace.
+ */
+fun closedByUser(bound: Map<String, Int>, hidden: Set<Int>, tasks: List<ShellTask>): Set<String> {
+    val alive = tasks.mapTo(HashSet()) { it.id }
+    return bound.filterValues { it !in alive && it !in hidden }.keys
+}
+
 /** Le finestre libere da spostare perché non stanno nel loro riquadro: [order] e [tiles] vanno di pari passo. */
 fun moves(order: List<String>, tiles: List<Tile>, bound: Map<String, Int>, tasks: List<ShellTask>): List<Pair<Int, Tile>> =
     order.zip(tiles).mapNotNull { (key, tile) ->
@@ -158,6 +169,9 @@ fun windowsOf(keys: Collection<String>, bound: Map<String, Int>, tasks: List<She
  */
 class HiddenTask(private val since: Long) {
     private var active: Long? = null
+
+    /** Il task è sparito: vero se lo stava chiudendo l'utente mentre Cornice lo nascondeva. */
+    fun wasClosing(now: Long) = now - since < CLOSING_MS
 
     fun opened(task: ShellTask, now: Long): Boolean {
         if (!task.free) return true

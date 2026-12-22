@@ -9,6 +9,7 @@ import dev.cornice.launcher.tiling.Links
 import dev.cornice.launcher.tiling.ShellTask
 import dev.cornice.launcher.tiling.Tile
 import dev.cornice.launcher.tiling.arrange
+import dev.cornice.launcher.tiling.closedByUser
 import dev.cornice.launcher.tiling.link
 import dev.cornice.launcher.tiling.moves
 import dev.cornice.launcher.tiling.orphans
@@ -70,6 +71,13 @@ class ArrangeTest {
     @Test fun `la riga della shell va e torna uguale`() {
         val one = ShellTask(42, FREEFORM, false, Tile(1, 2, 3, 4), "com.a/com.a.Main", active = 9, locked = true)
         assertEquals(one, ShellTask.parse(one.line()))
+    }
+
+    @Test fun `un'app chiusa subito prima di cambiare workspace non torna, una nascosta e chiusa da Android sì`() {
+        val bound = mapOf("a/a.Main" to 1, "b/b.Main" to 2, "c/c.Main" to 3)
+        assertEquals(setOf("b/b.Main"), closedByUser(bound, hidden = setOf(3), tasks = listOf(task(1, "a/a.Main"))))
+        assertTrue(HiddenTask(since = 1_000).wasClosing(now = 2_000))
+        assertFalse(HiddenTask(since = 1_000).wasClosing(now = 60_000))
     }
 
     @Test fun `dopo un riavvio Cornice ritrova solo le sue finestre, ognuna nel riquadro più vicino`() {
