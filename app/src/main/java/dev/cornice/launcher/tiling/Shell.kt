@@ -140,6 +140,13 @@ object Shell {
         it.resize(taskId, tile.left, tile.top, tile.right, tile.bottom)
     } ?: false
 
+    /** Falso se non è riuscito: la finestra si ridimensiona ancora con il dito. */
+    fun setResizeable(taskId: Int, on: Boolean): Boolean = call {
+        it.setResizeable(taskId, on)
+        Log.i(TAG, "Task $taskId ${if (on) "sbloccato" else "bloccato"}")
+        true
+    } ?: false
+
     fun close(taskId: Int): Boolean = call { it.close(taskId).also { done -> Log.i(TAG, "Task $taskId chiuso: $done") } } ?: false
 
     private inline fun <T> call(block: (IShellWindows) -> T): T? {

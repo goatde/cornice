@@ -7,6 +7,9 @@ import kotlin.system.exitProcess
 
 /** Come `am task resize`: la finestra resta viva e si ridisegna. */
 private const val RESIZE_MODE_PRESERVE_WINDOW = 1
+/** I valori di ActivityInfo, nascosti alle app. */
+private const val RESIZE_MODE_UNRESIZEABLE = 0
+private const val RESIZE_MODE_RESIZEABLE = 2
 
 /**
  * Gira nel processo che Shizuku avvia come utente shell, fuori da Cornice: qui le API nascoste di Android
@@ -76,6 +79,12 @@ class ShellService : IShellWindows.Stub() {
         if (right <= left || bottom <= top) return false
         val resize = api.getMethod("resizeTask", Int::class.javaPrimitiveType, Rect::class.java, Int::class.javaPrimitiveType)
         resize.invoke(tasksService, taskId, Rect(left, top, right, bottom), RESIZE_MODE_PRESERVE_WINDOW) as? Boolean ?: true
+    }
+
+    /** Come `am task resizeable`: bloccata non si trascina dai bordi, ma [resize] funziona lo stesso. */
+    override fun setResizeable(taskId: Int, on: Boolean) = shielded<Unit> {
+        val int = Int::class.javaPrimitiveType
+        api.getMethod("setTaskResizeable", int, int).invoke(tasksService, taskId, if (on) RESIZE_MODE_RESIZEABLE else RESIZE_MODE_UNRESIZEABLE)
     }
 
     override fun close(taskId: Int): Boolean = shielded {

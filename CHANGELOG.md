@@ -7,8 +7,8 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 ### Changed
 
 - With Shizuku a workspace holds four apps: the fourth goes below the first. Without it, still three.
-- With Shizuku, a window you move or resize goes back to its tile by itself, so pulling down the
-  notifications no longer leaves an app shrunk.
+- With Shizuku, the edges of the windows in a workspace no longer resize them, so pulling down the
+  notifications does not shrink an app by mistake. A window you drag away goes back to its tile.
 
 ### Fixed
 

@@ -112,6 +112,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private var bound = emptyMap<String, Int>()
     /** Dove è rimasta ogni finestra l'ultima volta che Cornice l'ha messa a posto. */
     private val resting = HashMap<Int, Tile>()
+    /** I task che l'utente non può ridimensionare trascinando i bordi. */
+    private val locked = HashSet<Int>()
     /** Lo scarto di One UI sui ridimensionamenti, visto in questa sessione. */
     private var shift = Shift()
     /**
@@ -463,12 +465,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private fun allShown() = workspaces.shown.filterNotNull().toSet()
 
     fun removeFromWorkspace(app: AppEntry) {
+        unlockSizes(listOfNotNull(bound[app.key]))
         keepWorkspaces(workspaces.close(app.key))
         // La finestra resta aperta, ma il suo posto va alle altre.
         if (Shell.active) frame?.let { viewModelScope.launch { shellTasks()?.let { tasks -> tidy(it, tasks) } } }
     }
 
-    fun clearWorkspace(index: Int) = keepWorkspaces(workspaces.clear(index))
+    fun clearWorkspace(index: Int) {
+        unlockSizes(workspaces.apps[index].mapNotNull { bound[it] })
+        keepWorkspaces(workspaces.clear(index))
+    }
 
     private suspend fun shellTasks(): List<ShellTask>? = withContext(Dispatchers.IO) { Shell.tasks() }
     private suspend fun resize(id: Int, tile: Tile) = withContext(Dispatchers.IO) { Shell.resize(id, tile) }
@@ -505,6 +511,22 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             Log.i(Shell.TAG, "Scarto dei ridimensionamenti: ${next.dx},${next.dy} (task $id in ${actual.left},${actual.top},${actual.right},${actual.bottom})")
             shift = next
         }
+    }
+
+    /** Blocca le misure delle finestre del workspace: tirando giù le notifiche è facile prenderne un bordo. */
+    private suspend fun lockSizes(tasks: List<ShellTask>) {
+        locked.retainAll(tasks.mapTo(HashSet()) { it.id })
+        for (id in workspaces.shown.mapNotNull { bound[it] } - locked) {
+            // Una prova sola: se Android non vuole, la finestra torna comunque a posto da sola.
+            locked += id
+            withContext(Dispatchers.IO) { Shell.setResizeable(id, false) }
+        }
+    }
+
+    /** Fuori dal workspace una finestra è dell'utente, che la ridimensiona come vuole. */
+    private fun unlockSizes(ids: Collection<Int>) {
+        val free = ids.filter(locked::remove)
+        if (free.isNotEmpty()) viewModelScope.launch(Dispatchers.IO) { free.forEach { Shell.setResizeable(it, true) } }
     }
 
     /** Con Shizuku: chiude le finestre delle app [keys], che non sono più nel workspace in vista. */
@@ -612,6 +634,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             val (order, tiles) = shownTiles(frame)
             val links = link(order, bound, tasks)
             bound = links.bound
+            lockSizes(tasks)
             val wrong = moves(order, tiles, bound, tasks).filter { (id, _) -> (tries[id] ?: 0) < SETTLE_TRIES }
             steady = if (wrong.isEmpty() && links.closed.isEmpty()) steady + 1 else 0
             val now = SystemClock.uptimeMillis()
@@ -659,6 +682,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 if (tasks.none { it.visible && it.id in bound.values }) continue
                 minimised = false
             }
+            lockSizes(tasks)
             resting.keys.retainAll(tasks.mapTo(HashSet()) { it.id })
             frame?.let { frame ->
                 if (changed || fresh) return@let tidy(frame, tasks)

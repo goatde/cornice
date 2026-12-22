@@ -12,4 +12,7 @@ interface IShellWindows {
 
     // Chiude il task, come scorrerlo via dalla cronologia.
     boolean close(int taskId) = 4;
+
+    // Se l'utente può ridimensionare la finestra trascinando i bordi.
+    void setResizeable(int taskId, boolean on) = 5;
 }
