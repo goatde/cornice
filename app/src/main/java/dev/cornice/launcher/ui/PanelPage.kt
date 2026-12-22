@@ -41,6 +41,7 @@ import androidx.compose.ui.zIndex
 import dev.cornice.launcher.R
 import dev.cornice.launcher.widgets.PAGE_LIMIT
 import dev.cornice.launcher.widgets.PlacedWidget
+import dev.cornice.launcher.widgets.WidgetView
 import dev.cornice.launcher.widgets.Slot
 import dev.cornice.launcher.widgets.TIMER_WIDGET
 import dev.cornice.launcher.widgets.isMedia
@@ -93,6 +94,7 @@ fun WidgetTiles(
     /** 0 con il timer fermo, 1 con l'anello formato. */
     morph: Float,
     widgets: PanelWidgets,
+    views: Map<Int, WidgetView>,
     modifier: Modifier = Modifier,
 ) {
     var arranging by remember { mutableStateOf(false) }
@@ -120,7 +122,7 @@ fun WidgetTiles(
                             TimerControls(state, widgets.startTimer, Modifier.fillMaxSize(), fill = true)
                         }
                         widget.isMedia() -> WithMenu(menu) { NowPlayingTile(widgets.unlocked, Modifier.fillMaxSize()) }
-                        else -> WidgetPage(widget, widgets.colors, widgets.actions, menu, Modifier.fillMaxSize())
+                        else -> WidgetPage(widget, views[widget.id], widgets.colors, widgets.actions, menu, Modifier.fillMaxSize())
                     }
                 }
             }

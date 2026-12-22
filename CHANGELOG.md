@@ -25,6 +25,8 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 
 ### Fixed
 
+- The panel no longer stutters the first time you reach a page: its widgets load one at a time while it is
+  still, stay ready while it is open, and the camera starts after them.
 - With Shizuku, an app closed just before switching workspace no longer starts again when you come back.
 - With Shizuku, Cornice finds its open windows again after Android restarts it. They used to be left on their own.
 - With Shizuku, a new app could take the large left half after another one was closed. It now goes last.

@@ -35,6 +35,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import android.content.Context
+import android.view.ViewGroup
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import dev.cornice.launcher.widgets.WidgetView
+import dev.cornice.launcher.widgets.isBuiltIn
 
 /** I puntini delle pagine: compaiono mentre scorri e poco dopo si spengono. */
 @Composable
@@ -80,16 +92,77 @@ fun UnlockPage(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+/** Tra un widget e l'altro: il tempo di qualche fotogramma, e di accorgersi di un dito che scorre. */
+private const val BETWEEN_WIDGETS_MS = 80L
+
+/**
+ * Le viste dei widget delle app. Crearne una ferma il disegno anche per decimi di secondo: si fa una
+ * alla volta e mai mentre si scorre, dalla pagina più vicina, e si tengono finché il pannello è aperto.
+ */
+@Composable
+fun rememberWidgetViews(widgets: PanelWidgets, pager: PagerState, onLoaded: () -> Unit): Map<Int, WidgetView> {
+    val views = remember { mutableStateMapOf<Int, WidgetView>() }
+    val loaded by rememberUpdatedState(onLoaded)
+    LaunchedEffect(widgets.pages, widgets.unlocked) {
+        val waiting = widgets.pages.flatMapIndexed { page, tiles ->
+            tiles.filterNot { it.isBuiltIn() }.map { it to page + 1 }
+        }.toMutableList()
+        views.keys.retainAll(waiting.map { it.first.id }.toSet())
+        waiting.removeAll { it.first.id in views }
+        suspend fun still() {
+            delay(BETWEEN_WIDGETS_MS)
+            snapshotFlow { pager.isScrollInProgress }.first { !it }
+        }
+        // Da bloccato non si vedono, quindi non si creano.
+        while (widgets.unlocked && waiting.isNotEmpty()) {
+            still()
+            val next = waiting.minBy { abs(it.second - pager.currentPage) }
+            waiting.remove(next)
+            widgets.actions.view(next.first)?.let { views[next.first.id] = it }
+        }
+        still()
+        loaded()
+    }
+    return views
+}
+
+private fun sizeOptions(size: SizeF) = Bundle().apply {
+    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, size.width.toInt())
+    putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, size.width.toInt())
+    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, size.height.toInt())
+    putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, size.height.toInt())
+    putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, arrayListOf(size))
+}
+
+/**
+ * Dice all'app la misura del widget, solo se è cambiata: ogni volta Android riscrive su disco i dati di
+ * tutti i widget, e intanto chi ne chiede uno aspetta. Per lo stesso motivo non va fatto dal thread principale.
+ */
+private fun tellSize(context: Context, id: Int, size: SizeF) {
+    val manager = AppWidgetManager.getInstance(context)
+    val known = manager.getAppWidgetOptions(id)
+    val same = known.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java) == listOf(size) &&
+        known.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH) == size.width.toInt() &&
+        known.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) == size.height.toInt()
+    // Non updateAppWidgetSize, che toglierebbe dalla misura il bordo che nel pannello non c'è.
+    if (!same) manager.updateAppWidgetOptions(id, sizeOptions(size))
+}
+
 /** Il widget di un'app nel pannello, grande quanto lo spazio che gli si dà. */
 @Composable
 fun WidgetPage(
     widget: PlacedWidget,
+    /** null finché non è pronta: al suo posto c'è un riquadro vuoto. */
+    view: WidgetView?,
     colors: SparseIntArray?,
     actions: WidgetActions,
     items: List<MenuItem>,
     modifier: Modifier = Modifier,
 ) {
-    val view = remember(widget.id) { actions.view(widget) } ?: return
+    if (view == null) {
+        Box(modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(28.dp)))
+        return
+    }
     val info = view.appWidgetInfo
     var menu by remember { mutableStateOf(false) }
 
@@ -100,20 +173,14 @@ fun WidgetPage(
             // Mentre i riquadri si muovono la misura cambia a ogni fotogramma: si avvisa l'app alla fine.
             if (sized) delay(150)
             sized = true
-            val options = Bundle().apply {
-                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, size.width.toInt())
-                putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, size.width.toInt())
-                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, size.height.toInt())
-                putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, size.height.toInt())
-                putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, arrayListOf(size))
-            }
-            // Non updateAppWidgetSize, che toglierebbe dalla misura il bordo tolto qui sotto.
-            view.updateAppWidgetOptions(options)
+            withContext(Dispatchers.IO) { tellSize(view.context, widget.id, size) }
         }
         Box(Modifier.fillMaxSize()) {
             AndroidView(
                 factory = {
                     view.apply {
+                        // Spostato in un'altra pagina, il widget è ancora dentro quella di prima.
+                        (parent as? ViewGroup)?.removeView(this)
                         onLongPress = { menu = true }
                         // Il bordo vuoto che Android mette attorno ai widget: qui i riquadri si toccano già
                         // con la distanza giusta.

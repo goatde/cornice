@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -133,6 +135,8 @@ fun PanelScreen(
     onScreensaver: () -> Unit,
     onExit: () -> Unit,
     widgets: PanelWidgets,
+    /** I widget sono pronti e il pannello è fermo: può partire il lavoro meno urgente. */
+    onLoaded: () -> Unit,
 ) {
     // Come i reel: la prima pagina è il pannello, poi le pagine dei widget e in fondo "Aggiungi".
     // Da bloccato si vedono solo i widget di Cornice, timer e musica, come fa Android nella sua
@@ -144,6 +148,13 @@ fun PanelScreen(
     val timerPage = shown.indexOfFirst { page -> page.any { it.id == TIMER_WIDGET } } + 1
     val count by rememberUpdatedState(pages)
     val pager = rememberPagerState { count }
+    val views = rememberWidgetViews(widgets, pager, onLoaded)
+    // Le altre pagine si preparano fuori dallo schermo, ma solo dopo che la prima si è vista.
+    var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        opened = true
+    }
     var openAfterUnlock by remember { mutableStateOf(false) }
     LaunchedEffect(widgets.unlocked) {
         if (!widgets.unlocked) {
@@ -167,6 +178,8 @@ fun PanelScreen(
             pager.animateScrollToPage(target + 1)
         }
     }
+    // Sempre lo stesso oggetto: a ogni fotogramma dello scorrimento le pagine non vanno ricalcolate.
+    val moved = remember(widgets) { widgets.following { follow = it } }
     // 0 sul pannello, 1 da metà del primo widget in poi: guida orologio e dettagli.
     val position = pager.currentPage + pager.currentPageOffsetFraction
     val progress = position.coerceIn(0f, 1f)
@@ -250,6 +263,7 @@ fun PanelScreen(
                 state = pager,
                 modifier = Modifier.fillMaxSize(),
                 userScrollEnabled = pages > 1,
+                beyondViewportPageCount = if (opened) pages else 0,
                 // Basta un quarto di pagina per passare alla successiva, come nei reel.
                 flingBehavior = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = 0.25f),
                 // Il primo id in ordine di grandezza, così uno scambio non cambia pagina.
@@ -260,6 +274,9 @@ fun PanelScreen(
                 } else {
                     Modifier.fillMaxWidth().fillMaxHeight(0.5f).padding(start = 32.dp, end = 40.dp, bottom = 32.dp)
                 }
+                // Una pagina che non si vede resta pronta, ma le sue animazioni si fermano.
+                val hidden by remember(page) { derivedStateOf { pager.layoutInfo.visiblePagesInfo.none { it.index == page } } }
+                CompositionLocalProvider(LocalCovered provides hidden) {
                 Box(Modifier.fillMaxSize(), contentAlignment = if (landscape) Alignment.CenterEnd else Alignment.BottomCenter) {
                     when {
                         // La prima pagina è il pannello di sempre: al posto dell'orologio uno spazio vuoto.
@@ -284,14 +301,13 @@ fun PanelScreen(
                         }
                         page <= shown.size -> {
                             val tiles = shown[page - 1]
-                            val moved = widgets.following { follow = it }
                             if (page == timerPage && alone) {
                                 TimerPage(
                                     state, morph, big, widgets.startTimer,
                                     pageMenu(tiles.single(), page - 1, moved) { }, half,
                                 )
                             } else {
-                                WidgetTiles(tiles, page - 1, state, morph, moved, half)
+                                WidgetTiles(tiles, page - 1, state, morph, moved, views, half)
                             }
                         }
                         !widgets.unlocked -> UnlockPage(
@@ -303,6 +319,7 @@ fun PanelScreen(
                         )
                         else -> AddWidgetPage(widgets.actions.openPicker, half)
                     }
+                }
                 }
             }
 

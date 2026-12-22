@@ -41,6 +41,10 @@ import dev.cornice.launcher.ui.toLocalTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.lifecycle.lifecycleScope
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -56,6 +60,8 @@ private const val DARK_INTERVAL_MS = 1_200L
 private const val STALL_MS = 15_000L
 private const val WAKE_MS = 3_000L
 private const val HIDDEN_GRACE_MS = 5_000L
+/** Oltre questo tempo la fotocamera parte anche se i widget non sono pronti. */
+private const val LOADING_MS = 10_000L
 
 /** Perché il sensore si è fermato. Si salva [code]; fino alla 0.6.0 si salvava [old], che resta nel log. */
 enum class StopReason(val code: String, val old: String, @param:StringRes val label: Int) {
@@ -210,9 +216,14 @@ class PresenceService : LifecycleService() {
             },
         )
         _present.value = true
-        lastFrame = SystemClock.elapsedRealtime()
-        bindCamera()
-        main.postDelayed(watchdog, STALL_MS)
+        // Il servizio parte subito perché Android lo concede solo con il pannello in vista. Fotocamera e
+        // riconoscimento aspettano i widget: nei primi secondi chi ha aperto il pannello c'è di sicuro.
+        lifecycleScope.launch {
+            withTimeoutOrNull(LOADING_MS) { panelLoaded.first { it } }
+            lastFrame = SystemClock.elapsedRealtime()
+            bindCamera()
+            main.postDelayed(watchdog, STALL_MS)
+        }
     }
 
     private fun bindCamera() {
@@ -316,6 +327,9 @@ class PresenceService : LifecycleService() {
         /** Lo aggiorna [PanelActivity]: la fotocamera serve solo a pannello aperto. */
         @Volatile
         var panelVisible = false
+
+        /** Vero quando il pannello ha finito di caricare i widget. */
+        val panelLoaded = MutableStateFlow(false)
 
         /** Ultimo tocco sul pannello. Lo legge il worker al fotogramma dopo, senza svegliarlo apposta. */
         @Volatile

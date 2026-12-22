@@ -65,6 +65,8 @@ class PanelActivity : ComponentActivity() {
     private val onUnlocked = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = refreshLock()
     }
+    /** I widget sono già pronti: tornando in vista la fotocamera non deve più aspettarli. */
+    private var loaded = false
     private var screensaverOn by mutableStateOf(false)
 
     private val requestCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -140,6 +142,10 @@ class PanelActivity : ComponentActivity() {
                     onEnableSensor = { requestCamera.launch(Manifest.permission.CAMERA) },
                     onScreensaver = ::openScreensaverSettings,
                     onExit = ::finish,
+                    onLoaded = {
+                        loaded = true
+                        PresenceService.panelLoaded.value = true
+                    },
                     widgets = PanelWidgets(
                         pages = widgets.pages,
                         colors = remember(seeds) { seeds?.let(::systemColors) },
@@ -229,6 +235,7 @@ class PanelActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         PresenceService.panelVisible = true
+        PresenceService.panelLoaded.value = loaded
         _shown.value = true
         widgets.start()
         refreshLock()
