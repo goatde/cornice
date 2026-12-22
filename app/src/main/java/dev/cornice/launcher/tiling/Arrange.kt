@@ -147,8 +147,10 @@ data class Shift(val dx: Int = 0, val dy: Int = 0) {
 /**
  * Dopo un ridimensionamento che non ha mosso la finestra: se Android la tiene intera ma più in basso del riquadro,
  * nessuno scarto la fa salire, e quell'altezza è il limite per tutti i riquadri. Null se non è così.
+ * La barra di una finestra è bassa: se manca molto di più, la finestra non è trattenuta, è il tablet che è in ritardo.
  */
 fun floorOf(wanted: Tile, before: Tile, actual: Tile): Int? = actual.top.takeIf {
     actual == before && !actual.fits(wanted) && actual.top > wanted.top &&
+        (actual.top - wanted.top) * 4 < wanted.bottom - wanted.top &&
         kotlin.math.abs((actual.bottom - actual.top) - (wanted.bottom - wanted.top)) <= SLACK
 }

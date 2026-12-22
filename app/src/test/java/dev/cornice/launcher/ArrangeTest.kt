@@ -188,6 +188,12 @@ class ArrangeTest {
         // Una finestra che si è mossa, o arrivata giusta, o ristretta, non dice niente.
         assertNull(floorOf(wanted, before = Tile(107, 32, 994, 1151), actual = there))
         assertNull(floorOf(wanted, before = wanted, actual = wanted))
+        // Dal quarto in basso a quello in alto, con il tablet in ritardo: non si è ancora mossa.
+        val below = Tile(1016, 625, 1880, 1160)
+        assertNull(floorOf(Tile(1016, 49, 1880, 584), before = below, actual = below))
+        // I tasti di One UI invece la trattengono davvero.
+        val held = Tile(1016, 92, 1880, 627)
+        assertEquals(92, floorOf(Tile(1016, 49, 1880, 584), before = held, actual = held))
         assertNull(floorOf(wanted, before = Tile(1005, 32, 1893, 560), actual = Tile(1005, 32, 1893, 560)))
     }
 
