@@ -53,6 +53,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,14 +84,17 @@ import dev.cornice.launcher.R
 import dev.cornice.launcher.widgets.Cells
 import dev.cornice.launcher.widgets.PlacedWidget
 import dev.cornice.launcher.widgets.SpanLimits
+import dev.cornice.launcher.widgets.TIMER_WIDGET
 import dev.cornice.launcher.widgets.WidgetGrid
 import dev.cornice.launcher.widgets.WidgetView
 import dev.cornice.launcher.widgets.isMedia
 import dev.cornice.launcher.widgets.naturalSize
-import dev.cornice.launcher.widgets.TIMER_WIDGET
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Un widget disponibile, con quello che serve per mostrarlo nell'elenco. */
 @Immutable
@@ -485,6 +489,10 @@ private fun Tile(app: String, label: String, onAdd: () -> Unit, preview: @Compos
 }
 
 private val PREVIEW_HEIGHT = 140.dp
+/** Quanto resta in vista una casella prima di disegnarla: scorrendo veloci si saltano. */
+private const val PREVIEW_WAIT_MS = 150L
+/** Un'anteprima alla volta: caricano il codice delle loro app, e tutte insieme bloccano la schermata. */
+private val previewTurn = Mutex()
 
 /**
  * L'anteprima che il widget disegna da sé (Android 12 e successivi): resa alla sua misura vera e
@@ -494,7 +502,16 @@ private val PREVIEW_HEIGHT = 140.dp
 private fun LivePreview(info: AppWidgetProviderInfo, colors: SparseIntArray?, boxWidth: Dp, boxHeight: Dp) {
     val size = info.naturalSize(LocalDensity.current.density)
     val scale = minOf(boxWidth.value / size.width, boxHeight.value / size.height, 1f)
-    AndroidView(
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(PREVIEW_WAIT_MS)
+        previewTurn.withLock {
+            ready = true
+            // Il primo fotogramma la disegna; con il secondo è finita, e tocca alla prossima.
+            repeat(2) { withFrameNanos { } }
+        }
+    }
+    if (ready) AndroidView(
         factory = { context ->
             AppWidgetHostView(context).apply {
                 setAppWidget(-1, info)

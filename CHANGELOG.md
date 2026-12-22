@@ -25,6 +25,8 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 
 ### Fixed
 
+- With Shizuku, a new app could take the large left half after another one was closed. It now goes last.
+- The list of widgets no longer stutters while it draws the previews.
 - Opening two apps one right after the other could drop one of them from the workspace.
 - Restoring the home screen on a tablet without some of the apps removed their widgets from the backup too.
 - The now playing widget could show the cover of the previous track.

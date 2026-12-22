@@ -9,8 +9,8 @@ const val FIXED_TILES = 3
 private val Empty = List<String?>(TILES) { null }
 
 /**
- * Le app di ogni workspace, ognuna nel suo posto; null se è libero. Un'app sta in un workspace solo e
- * non cambia mai posto: One UI non sposta una finestra già aperta. Non si salvano: ogni avvio di Cornice
+ * Le app di ogni workspace, ognuna nel suo posto; null se è libero. Un'app sta in un workspace solo e, senza
+ * Shizuku, non cambia mai posto: One UI non sposta una finestra già aperta. Non si salvano: ogni avvio di Cornice
  * parte con i workspace vuoti.
  */
 data class Workspaces(val current: Int = 0, val slots: List<List<String?>> = List(WORKSPACES) { Empty }) {
@@ -27,6 +27,17 @@ data class Workspaces(val current: Int = 0, val slots: List<List<String?>> = Lis
         val moved = keep { it != key }
         val free = moved.shown.take(places).indexOf(null)
         return moved.put(current, if (free >= 0) free else places - 1, key)
+    }
+
+    /**
+     * Come [open] quando Cornice può spostare le finestre: quelle aperte si stringono e la nuova va in fondo, mai nel
+     * posto lasciato da un'app chiusa, che può essere la metà più grande. A workspace pieno prende il posto dell'ultima.
+     */
+    fun append(key: String): Workspaces {
+        if (key in shown) return this
+        val moved = keep { it != key }
+        val order = moved.shown.filterNotNull().take(TILES - 1) + key
+        return moved.copy(slots = moved.slots.mapIndexed { i, apps -> if (i == current) List(TILES, order::getOrNull) else apps })
     }
 
     fun close(key: String) = keep { it != key }

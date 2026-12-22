@@ -39,6 +39,13 @@ class WorkspacesTest {
         assertEquals(listOf("d", "b", "c", null), all.open("d").shown)
     }
 
+    @Test fun `con Shizuku la nuova va in fondo, anche se si è liberato il primo posto`() {
+        assertEquals(listOf("b", "c", "d", null), of("a", "b", "c").close("a").append("d").shown)
+        assertEquals(listOf("b", "c", "d", "z"), of("a", "b", "c", "d").close("a").append("y").close("y").append("z").shown)
+        // Pieno, prende il posto dell'ultima.
+        assertEquals(listOf("a", "b", "c", "z"), of("a", "b", "c", "d").append("z").shown)
+    }
+
     @Test fun `svuotare libera solo quel workspace e non cambia quello attuale`() {
         val all = of("a", "b").go(1).open("d").clear(0)
         assertEquals(listOf(emptyList(), listOf("d"), emptyList()), all.apps)

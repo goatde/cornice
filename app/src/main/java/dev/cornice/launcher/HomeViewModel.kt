@@ -35,7 +35,6 @@ import dev.cornice.launcher.tiling.Parking
 import dev.cornice.launcher.tiling.Shell
 import dev.cornice.launcher.tiling.ShellTask
 import dev.cornice.launcher.tiling.Shift
-import dev.cornice.launcher.tiling.TILES
 import dev.cornice.launcher.tiling.Tile
 import dev.cornice.launcher.tiling.Workspaces
 import dev.cornice.launcher.tiling.floorOf
@@ -309,7 +308,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         parking = Parking()
         if (closed) {
             // Le altre app del workspace le aveva chiuse Cornice: tornano insieme a quella scelta.
-            keepWorkspaces(workspaces.only(apps.mapTo(HashSet()) { it.key }).open(app.key, if (Shell.active) TILES else FIXED_TILES))
+            val kept = workspaces.only(apps.mapTo(HashSet()) { it.key })
+            keepWorkspaces(if (Shell.active) kept.append(app.key) else kept.open(app.key, FIXED_TILES))
             if (Shell.active) arrangeWithShell(frame) else openWindows(allShown(), tilesOf(frame), chosen = app.key)
             return
         }
@@ -632,7 +632,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             relink(tasks)
             val window = bound[app.key] ?: taskFor(app.key, tasks, bound.values)?.id
             val before = workspaces.shown.filterNotNull()
-            keepWorkspaces((pending + app.key).fold(workspaces.only(installed)) { all, key -> all.open(key) })
+            keepWorkspaces((pending + app.key).fold(workspaces.only(installed)) { all, key -> all.append(key) })
             val shown = allShown()
             // Un workspace pieno lascia fuori l'ultima app: la sua finestra si chiude.
             closeApps(before - workspaces.apps.flatten().toSet())
