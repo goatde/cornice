@@ -12,6 +12,9 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 
 ### Changed
 
+- With Shizuku, switching workspace is instant: the apps of the others stay alive, hidden, instead of being
+  closed and started again. The same goes for opening the settings or the panel. If Android needs the
+  memory it can still close a hidden app, which starts again when you come back.
 - With Shizuku a workspace holds four apps: the fourth goes below the first. Without it, still three.
 - With Shizuku, the edges of the windows in a workspace no longer resize them, so pulling down the
   notifications does not shrink an app by mistake. A window you drag away goes back to its tile.
@@ -22,6 +25,9 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 
 ### Fixed
 
+- Opening two apps one right after the other could drop one of them from the workspace.
+- Restoring the home screen on a tablet without some of the apps removed their widgets from the backup too.
+- The now playing widget could show the cover of the previous track.
 - After showing the window buttons in One UI and hiding them again, windows stayed lower than they should.
 - Without Shizuku, closing the settings or the panel opened every app of the workspace again, even the
   ones you had closed. Their windows now stay minimised until you tap the workspace's dot. With Shizuku

@@ -150,6 +150,13 @@ object Shell {
         true
     } ?: false
 
+    /** Mostra e nasconde i task insieme, senza chiudere le app. Falso se non è riuscito. */
+    fun setHidden(show: Collection<Int>, hide: Collection<Int>): Boolean = call {
+        it.setHidden(show.toIntArray(), hide.toIntArray())
+        Log.i(TAG, "Mostrati $show, nascosti $hide")
+        true
+    } ?: false
+
     fun close(taskId: Int): Boolean = call { it.close(taskId).also { done -> Log.i(TAG, "Task $taskId chiuso: $done") } } ?: false
 
     private inline fun <T> call(block: (IShellWindows) -> T): T? {

@@ -15,4 +15,7 @@ interface IShellWindows {
 
     // Se l'utente può ridimensionare la finestra trascinando i bordi.
     void setResizeable(int taskId, boolean on) = 5;
+
+    // Mostra e nasconde i task tutti insieme, senza chiudere le app.
+    void setHidden(in int[] show, in int[] hide) = 6;
 }

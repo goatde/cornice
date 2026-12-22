@@ -2,6 +2,7 @@ package dev.cornice.launcher
 
 import dev.cornice.launcher.tiling.strayed
 import dev.cornice.launcher.tiling.FREEFORM
+import dev.cornice.launcher.tiling.HiddenTask
 import dev.cornice.launcher.tiling.Frame
 import dev.cornice.launcher.tiling.floorOf
 import dev.cornice.launcher.tiling.Links
@@ -12,7 +13,7 @@ import dev.cornice.launcher.tiling.link
 import dev.cornice.launcher.tiling.moves
 import dev.cornice.launcher.tiling.Shift
 import dev.cornice.launcher.tiling.taskFor
-import dev.cornice.launcher.tiling.toClose
+import dev.cornice.launcher.tiling.windowsOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -71,9 +72,9 @@ class ArrangeTest {
     }
 
     @Test fun `una riga storta non diventa un task`() {
-        assertNull(ShellTask.parse("42|5|1|1,2,3|com.a/com.a.Main"))
-        assertNull(ShellTask.parse("x|5|1|1,2,3,4|com.a/com.a.Main"))
-        assertNull(ShellTask.parse("42|5|1|1,2,3,4|senza-barra"))
+        assertNull(ShellTask.parse("42|5|1|1,2,3|0|com.a/com.a.Main"))
+        assertNull(ShellTask.parse("x|5|1|1,2,3,4|0|com.a/com.a.Main"))
+        assertNull(ShellTask.parse("42|5|1|1,2,3,4|0|senza-barra"))
     }
 
     @Test fun `il task giusto, stesso componente poi finestra libera poi il più nuovo`() {
@@ -121,15 +122,33 @@ class ArrangeTest {
     @Test fun `lasciando un workspace si chiudono i suoi task, legati o liberi`() {
         val tasks = listOf(task(1, "a/A"), task(2, "b/B"), task(3, "c/C"), task(4, "d/D", mode = 1))
         // a legata, b libera e non legata, d solo a tutto schermo: aperta dall'utente, resta.
-        assertEquals(listOf(1, 2), toClose(listOf("a/A", "b/B", "d/D"), mapOf("a/A" to 1), tasks))
+        assertEquals(listOf(1, 2), windowsOf(listOf("a/A", "b/B", "d/D"), mapOf("a/A" to 1), tasks))
         // Un legame a un task che non c'è più non chiude niente al suo posto, se non la finestra libera dell'app.
-        assertEquals(listOf(3), toClose(listOf("c/C"), mapOf("c/C" to 9), tasks))
-        assertEquals(emptyList<Int>(), toClose(emptyList(), mapOf("a/A" to 1), tasks))
+        assertEquals(listOf(3), windowsOf(listOf("c/C"), mapOf("c/C" to 9), tasks))
+        assertEquals(emptyList<Int>(), windowsOf(emptyList(), mapOf("a/A" to 1), tasks))
     }
 
     @Test fun `una legata a tutto schermo si chiude lo stesso`() {
         val tasks = listOf(task(5, "a/A", mode = 1))
-        assertEquals(listOf(5), toClose(listOf("a/A"), mapOf("a/A" to 5), tasks))
+        assertEquals(listOf(5), windowsOf(listOf("a/A"), mapOf("a/A" to 5), tasks))
+    }
+
+    @Test fun `una finestra nascosta e lasciata stare non risulta aperta`() {
+        val hidden = HiddenTask(since = 0)
+        val still = task(1, "a/A").copy(active = 100)
+        // Appena nascosta si sta fermando: quel movimento non conta.
+        assertFalse(hidden.opened(still.copy(active = 90), now = 500))
+        assertFalse(hidden.opened(still, now = 2_000))
+        assertFalse(hidden.opened(still, now = 60_000))
+    }
+
+    @Test fun `una finestra nascosta che l'utente apre da una notifica si riconosce`() {
+        val hidden = HiddenTask(since = 0)
+        val task = task(1, "a/A").copy(active = 100)
+        hidden.opened(task, now = 2_000)
+        assertTrue(hidden.opened(task.copy(active = 5_000), now = 6_000))
+        // Un altro launcher la riapre a tutto schermo.
+        assertTrue(HiddenTask(since = 0).opened(task.copy(mode = 1), now = 100))
     }
 
     // Misure del tablet: avviate al posto giusto, ridimensionate 22 px più in basso.

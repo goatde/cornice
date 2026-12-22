@@ -2,8 +2,8 @@ package dev.cornice.launcher.tiling
 
 /**
  * Le finestre del workspace tolte di mezzo per un pannello di Cornice (pannello, impostazioni, sfondi): con
- * Shizuku si chiudono ([closed]), con il servizio di accessibilità si riducono. Il workspace resta com'era. Quando
- * l'utente è di nuovo nella Home tornano da sole quelle chiuse da Cornice; di quelle ridotte Cornice, senza
+ * Shizuku si nascondono ([closed]), con il servizio di accessibilità si riducono. Il workspace resta com'era. Quando
+ * l'utente è di nuovo nella Home tornano da sole quelle nascoste da Cornice; di quelle ridotte Cornice, senza
  * Shizuku, non sa se l'utente le aveva già chiuse, e non le riapre.
  */
 data class Parking(val parked: Boolean = false, val waitingPanel: Boolean = false, val closed: Boolean = false) {

@@ -28,9 +28,23 @@ class ShellService : IShellWindows.Stub() {
     private val fields = ConcurrentHashMap<Pair<Class<*>, String>, Field>()
     private val getTasks: Method by lazy { api.methods.filter { it.name == "getTasks" }.maxBy { it.parameterCount } }
 
-    override fun destroy() = exitProcess(0)
+    /** I task nascosti: senza Cornice nessuno li mostrerebbe più. */
+    private val hidden: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+
+    override fun destroy() {
+        hidden.forEach { runCatching { close(it) } }
+        exitProcess(0)
+    }
 
     override fun tasks(): Array<String> = shielded {
+        val list = running()
+        val described = list.mapNotNull { describe(it)?.line() }
+        // Un Android con altri nomi per i campi: nessun task leggibile non vuol dire nessuna finestra.
+        check(list.isEmpty() || described.isNotEmpty()) { "Nessun task leggibile su ${list.size}" }
+        described.toTypedArray()
+    }
+
+    private fun running(): List<Any> {
         // La firma cambia tra le versioni di Android: il primo intero è quanti, gli altri il display (-1, tutti).
         var ints = 0
         val args = getTasks.parameterTypes.map<Class<*>, Any?> {
@@ -40,11 +54,7 @@ class ShellService : IShellWindows.Stub() {
                 else -> null
             }
         }
-        val list = getTasks.invoke(tasksService, *args.toTypedArray()) as List<*>
-        val described = list.mapNotNull { it?.let(::describe)?.line() }
-        // Un Android con altri nomi per i campi: nessun task leggibile non vuol dire nessuna finestra.
-        check(list.isEmpty() || described.isNotEmpty()) { "Nessun task leggibile su ${list.size}" }
-        described.toTypedArray()
+        return (getTasks.invoke(tasksService, *args.toTypedArray()) as List<*>).filterNotNull()
     }
 
     /**
@@ -72,6 +82,7 @@ class ShellService : IShellWindows.Stub() {
             visible = field("isVisible") as? Boolean ?: true,
             bounds = Tile(bounds.left, bounds.top, bounds.right, bounds.bottom),
             component = component.flattenToString(),
+            active = field("lastActiveTime") as? Long ?: 0,
         )
     }
 
@@ -96,6 +107,25 @@ class ShellService : IShellWindows.Stub() {
     override fun setResizeable(taskId: Int, on: Boolean) = shielded<Unit> {
         val int = Int::class.javaPrimitiveType
         api.getMethod("setTaskResizeable", int, int).invoke(tasksService, taskId, if (on) RESIZE_MODE_RESIZEABLE else RESIZE_MODE_UNRESIZEABLE)
+    }
+
+    /**
+     * Una transazione sola, come fa l'interfaccia di sistema: le finestre cambiano tutte nello stesso istante e i
+     * processi restano vivi. Un task nascosto non torna visibile da solo, neanche se l'utente apre la sua app.
+     */
+    override fun setHidden(show: IntArray, hide: IntArray) = shielded<Unit> {
+        val transaction = Class.forName("android.window.WindowContainerTransaction")
+        val token = Class.forName("android.window.WindowContainerToken")
+        val organizer = Class.forName("android.window.WindowOrganizer")
+        val setHidden = transaction.getMethod("setHidden", token, Boolean::class.javaPrimitiveType)
+        val changes = transaction.getConstructor().newInstance()
+        for (task in running()) {
+            val id = find(task.javaClass, "taskId").getInt(task)
+            if (id in show || id in hide) setHidden.invoke(changes, find(task.javaClass, "token").get(task), id in hide)
+        }
+        organizer.getMethod("applyTransaction", transaction).invoke(organizer.getConstructor().newInstance(), changes)
+        hidden -= show.toSet()
+        hidden += hide.toSet()
     }
 
     override fun close(taskId: Int): Boolean = shielded {

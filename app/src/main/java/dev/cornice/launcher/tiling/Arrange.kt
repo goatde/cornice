@@ -4,6 +4,8 @@ package dev.cornice.launcher.tiling
 const val FREEFORM = 5
 /** Di quanto può sbagliare una finestra prima che Cornice la rimetta a posto. */
 private const val SLACK = 2
+/** Quanto ci mette un'app appena nascosta a fermarsi. */
+private const val HIDING_MS = 1_500L
 
 /** L'area dei riquadri dentro la cornice, con lo spazio tra due finestre affiancate e tra due una sull'altra. */
 data class Frame(val area: Tile, val gap: Int, val rowGap: Int = gap) {
@@ -33,25 +35,34 @@ fun arrange(area: Tile, gap: Int, count: Int, rowGap: Int = gap): List<Tile> = w
 }
 
 /** Un task come lo vede la shell. Viaggia come riga di testo tra il servizio di Shizuku e Cornice. */
-data class ShellTask(val id: Int, val mode: Int, val visible: Boolean, val bounds: Tile, val component: String) {
+data class ShellTask(
+    val id: Int,
+    val mode: Int,
+    val visible: Boolean,
+    val bounds: Tile,
+    val component: String,
+    /** L'ultima volta che è stato davanti, sull'orologio di Android. */
+    val active: Long = 0,
+) {
     val packageName: String get() = component.substringBefore('/')
     val free: Boolean get() = mode == FREEFORM
 
-    fun line() = "$id|$mode|${if (visible) 1 else 0}|${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}|$component"
+    fun line() = "$id|$mode|${if (visible) 1 else 0}|${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}|$active|$component"
 
     companion object {
         /** Null se la riga non torna: meglio un task in meno che uno sbagliato. */
         fun parse(line: String): ShellTask? {
-            val parts = line.split('|', limit = 5)
-            if (parts.size != 5) return null
+            val parts = line.split('|', limit = 6)
+            if (parts.size != 6) return null
             val edges = parts[3].split(',').mapNotNull(String::toIntOrNull)
-            if (edges.size != 4 || '/' !in parts[4]) return null
+            if (edges.size != 4 || '/' !in parts[5]) return null
             return ShellTask(
                 id = parts[0].toIntOrNull() ?: return null,
                 mode = parts[1].toIntOrNull() ?: return null,
                 visible = parts[2] == "1",
                 bounds = Tile(edges[0], edges[1], edges[2], edges[3]),
-                component = parts[4],
+                component = parts[5],
+                active = parts[4].toLongOrNull() ?: return null,
             )
         }
     }
@@ -105,10 +116,10 @@ fun strayed(wrong: List<Pair<Int, Tile>>, tasks: List<ShellTask>, seen: Map<Int,
     }
 
 /**
- * I task da chiudere lasciando un workspace: quelli legati alle app [keys] e, per quelle senza legame, la finestra
+ * I task da togliere di mezzo lasciando un workspace: quelli legati alle app [keys] e, per quelle senza legame, la finestra
  * libera della stessa app. Mai una finestra a tutto schermo che Cornice non ha legato: può averla aperta l'utente.
  */
-fun toClose(keys: Collection<String>, bound: Map<String, Int>, tasks: List<ShellTask>): List<Int> {
+fun windowsOf(keys: Collection<String>, bound: Map<String, Int>, tasks: List<ShellTask>): List<Int> {
     val alive = tasks.mapTo(HashSet()) { it.id }
     val ids = keys.mapNotNullTo(mutableListOf()) { key -> bound[key]?.takeIf { it in alive } }
     for (key in keys) {
@@ -116,6 +127,23 @@ fun toClose(keys: Collection<String>, bound: Map<String, Int>, tasks: List<Shell
         taskFor(key, tasks.filter { it.free }, ids)?.let { ids += it.id }
     }
     return ids
+}
+
+/**
+ * Un task nascosto da Cornice. Se l'utente apre la sua app da una notifica o dalla cronologia resta invisibile:
+ * [opened] se ne accorge, perché il task torna davanti o smette di essere una finestra libera.
+ */
+class HiddenTask(private val since: Long) {
+    private var active: Long? = null
+
+    fun opened(task: ShellTask, now: Long): Boolean {
+        if (!task.free) return true
+        // Appena nascosto si sta ancora fermando, e anche questo conta come attività.
+        if (now - since < HIDING_MS) return false
+        val before = active
+        active = task.active
+        return before != null && task.active > before
+    }
 }
 
 /**

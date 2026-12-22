@@ -2,19 +2,12 @@ package dev.cornice.launcher
 
 import android.app.Application
 import android.app.KeyguardManager
-import android.database.ContentObserver
-import android.os.PowerManager
-import dev.cornice.launcher.panel.PanelActivity
-import dev.cornice.launcher.tiling.FIXED_TILES
-import dev.cornice.launcher.tiling.TILES
-import dev.cornice.launcher.tiling.strayed
-import dev.cornice.launcher.tiling.HomeView
-import dev.cornice.launcher.tiling.Parking
-import kotlinx.coroutines.CancellationException
 import android.app.WallpaperManager
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -24,40 +17,49 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.cornice.launcher.apps.AppEntry
 import dev.cornice.launcher.apps.AppRepository
-import dev.cornice.launcher.focus.FocusTimer
-import dev.cornice.launcher.tiling.Frame
-import dev.cornice.launcher.tiling.FreeWindows
-import dev.cornice.launcher.tiling.HomeKey
-import dev.cornice.launcher.tiling.OwnPresses
-import dev.cornice.launcher.tiling.Shell
-import dev.cornice.launcher.tiling.ShellTask
-import dev.cornice.launcher.tiling.Tile
-import dev.cornice.launcher.tiling.Workspaces
-import dev.cornice.launcher.tiling.link
-import dev.cornice.launcher.tiling.moves
-import dev.cornice.launcher.tiling.Shift
-import dev.cornice.launcher.tiling.floorOf
-import dev.cornice.launcher.tiling.taskFor
-import dev.cornice.launcher.tiling.toClose
-import dev.cornice.launcher.ui.WallpaperState
-import dev.cornice.launcher.wallpaper.Wallpaper
-import dev.cornice.launcher.wallpaper.WallpaperPalette
-import dev.cornice.launcher.wallpaper.WallpaperRepository
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.withContext
 import dev.cornice.launcher.config.ConfigFile
 import dev.cornice.launcher.config.HomeConfig
 import dev.cornice.launcher.config.OptionsStore
 import dev.cornice.launcher.config.SavedWidget
+import dev.cornice.launcher.focus.FocusTimer
+import dev.cornice.launcher.panel.PanelActivity
+import dev.cornice.launcher.tiling.FIXED_TILES
+import dev.cornice.launcher.tiling.Frame
+import dev.cornice.launcher.tiling.FreeWindows
+import dev.cornice.launcher.tiling.HiddenTask
+import dev.cornice.launcher.tiling.HomeKey
+import dev.cornice.launcher.tiling.HomeView
+import dev.cornice.launcher.tiling.Links
+import dev.cornice.launcher.tiling.OwnPresses
+import dev.cornice.launcher.tiling.Parking
+import dev.cornice.launcher.tiling.Shell
+import dev.cornice.launcher.tiling.ShellTask
+import dev.cornice.launcher.tiling.Shift
+import dev.cornice.launcher.tiling.TILES
+import dev.cornice.launcher.tiling.Tile
+import dev.cornice.launcher.tiling.Workspaces
+import dev.cornice.launcher.tiling.floorOf
+import dev.cornice.launcher.tiling.link
+import dev.cornice.launcher.tiling.moves
+import dev.cornice.launcher.tiling.strayed
+import dev.cornice.launcher.tiling.taskFor
+import dev.cornice.launcher.tiling.windowsOf
+import dev.cornice.launcher.ui.WallpaperState
+import dev.cornice.launcher.wallpaper.Wallpaper
+import dev.cornice.launcher.wallpaper.WallpaperPalette
+import dev.cornice.launcher.wallpaper.WallpaperRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 const val DOCK_LIMIT = 7
@@ -110,6 +112,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val homeComing = MutableStateFlow(0)
     /** Con Shizuku: il task di ogni app dei workspace, legato dopo l'avvio. */
     private var bound = emptyMap<String, Int>()
+    /** Le finestre degli altri workspace, vive ma nascoste. */
+    private val hidden = HashMap<Int, HiddenTask>()
     /** L'ultimo riquadro che Cornice ha dato a ogni finestra, e dove è finita davvero. */
     private val resting = HashMap<Int, Pair<Tile, Tile>>()
     /** I task che l'utente non può ridimensionare trascinando i bordi. */
@@ -359,7 +363,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Toglie di mezzo le finestre del workspace prima di un pannello di Cornice, poi fa [then]. Con Shizuku le
-     * chiude (e libera la RAM), con il servizio di accessibilità le riduce. Falso se non può: niente Shizuku né
+     * nasconde, con il servizio di accessibilità le riduce. Falso se non può: niente Shizuku né
      * servizio, e allora [then] tocca a chi chiama.
      */
     fun hideWindows(panel: Boolean, then: () -> Unit): Boolean {
@@ -370,7 +374,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             return true
         }
         val hide: suspend () -> Unit = when {
-            Shell.active -> ::closeShown
+            Shell.active -> ::hideShown
             pressHome() -> ::awaitHome
             else -> return false
         }
@@ -389,12 +393,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
-    /** Con Shizuku: chiude le finestre del workspace in vista, che resta com'è. */
-    private suspend fun closeShown() {
-        val shown = allShown()
+    /** Con Shizuku: nasconde le finestre del workspace in vista, che resta com'è. */
+    private suspend fun hideShown() {
         val tasks = shellTasks() ?: return
-        for (id in toClose(shown, bound, tasks)) closeTask(id)
-        bound = bound - shown
+        val shown = allShown()
+        val windows = windowsOf(shown, bound, tasks.filter { it.free && it.id !in hidden })
+        if (!exchange(show = emptyList(), hide = windows)) closeApps(shown, shownToo = true)
     }
 
     private fun panelShown(shown: Boolean) {
@@ -406,7 +410,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             // porterebbe la Home sopra il pannello.
             stopLaunching()
             parking = Parking(parked = true, closed = true)
-            launching = viewModelScope.launch { closeShown() }
+            launching = viewModelScope.launch { hideShown() }
         }
     }
 
@@ -478,7 +482,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private fun allShown() = workspaces.shown.filterNotNull().toSet()
 
     fun removeFromWorkspace(app: AppEntry) {
-        unlockSizes(listOfNotNull(bound[app.key]))
+        letGo(listOf(app.key))
         keepWorkspaces(workspaces.close(app.key))
         waiting = waiting - app.key
         // La finestra resta aperta, ma il suo posto va alle altre. Una fila in corso lo fa da sé, alla fine.
@@ -488,7 +492,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearWorkspace(index: Int) {
-        unlockSizes(workspaces.apps[index].mapNotNull { bound[it] })
+        letGo(workspaces.apps[index])
         waiting = waiting - workspaces.apps[index].toSet()
         keepWorkspaces(workspaces.clear(index))
     }
@@ -541,20 +545,57 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** App tolte da un workspace: una finestra nascosta non la rivedrebbe più nessuno, e si chiude. */
+    private fun letGo(keys: Collection<String>) {
+        val (unseen, open) = keys.mapNotNull { bound[it] }.partition(hidden::containsKey)
+        bound = bound - keys.toSet()
+        unlockSizes(open)
+        hidden -= unseen.toSet()
+        if (unseen.isNotEmpty()) viewModelScope.launch { unseen.forEach { closeTask(it) } }
+    }
+
     /** Fuori dal workspace una finestra è dell'utente, che la ridimensiona come vuole. */
     private fun unlockSizes(ids: Collection<Int>) {
         val free = ids.filter(locked::remove)
         if (free.isNotEmpty()) viewModelScope.launch(Dispatchers.IO) { free.forEach { Shell.setResizeable(it, true) } }
     }
 
-    /** Con Shizuku: chiude le finestre delle app [keys], che non sono più nel workspace in vista. */
-    private suspend fun closeApps(keys: Collection<String>) {
+    /** Con Shizuku: chiude le finestre delle app [keys]. Mai quelle del workspace in vista, se non con [shownToo]. */
+    private suspend fun closeApps(keys: Collection<String>, shownToo: Boolean = false) {
         if (keys.isEmpty()) return
-        // Mai le finestre del workspace in vista, anche se sono della stessa app.
-        val keep = workspaces.shown.filterNotNull().mapNotNullTo(HashSet()) { bound[it] }
+        val keep = if (shownToo) emptySet() else allShown().mapNotNullTo(HashSet()) { bound[it] }
         val tasks = shellTasks()?.filter { it.id !in keep } ?: return
-        for (id in toClose(keys, bound, tasks)) closeTask(id)
+        for (id in windowsOf(keys, bound, tasks)) closeTask(id)
         bound = bound - keys.toSet()
+    }
+
+    /** Lega le app [order] ai loro task; i legami degli altri workspace restano, le loro finestre sono nascoste. */
+    private fun follow(order: List<String>, tasks: List<ShellTask>): Links {
+        val links = link(order, bound, tasks)
+        bound = bound.filterKeys { it !in order } + links.bound
+        return links
+    }
+
+    /**
+     * Lascia in vista, tra le finestre dei workspace, solo quelle delle app [shown]. Le altre si nascondono e non si
+     * chiudono: riaprire quattro app da capo a ogni cambio riempiva la RAM e bloccava il tablet per secondi.
+     */
+    private suspend fun showOnly(shown: Set<String>, tasks: List<ShellTask>) {
+        val keep = shown.mapNotNullTo(HashSet()) { bound[it] }
+        val others = workspaces.apps.flatten() - shown
+        val leaving = windowsOf(others, bound, tasks.filter { it.free && it.id !in keep && it.id !in hidden })
+        if (!exchange(keep.filter(hidden::containsKey), leaving)) closeApps(others)
+    }
+
+    /** Falso se Android non lo permette. Il conto di quelle nascoste si tiene anche se la fila viene interrotta. */
+    private suspend fun exchange(show: Collection<Int>, hide: Collection<Int>): Boolean = withContext(NonCancellable) {
+        if (show.isEmpty() && hide.isEmpty()) return@withContext true
+        val done = withContext(Dispatchers.IO) { Shell.setHidden(show, hide) }
+        if (done) {
+            hidden -= show.toSet()
+            hide.forEach { hidden[it] = HiddenTask(SystemClock.uptimeMillis()) }
+        }
+        done
     }
 
     /** Il workspace attuale nei suoi riquadri, che dipendono da quante app ha. */
@@ -570,8 +611,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Con Shizuku. Restano aperte solo le finestre del workspace in vista, al massimo 4: le 5 finestre libere di
-     * One UI non si raggiungono, e un'app che esce dal workspace pieno si chiude. Le finestre già aperte si
+     * Con Shizuku. Restano in vista solo le finestre del workspace attuale, al massimo 4: le 5 finestre libere di
+     * One UI non si raggiungono (quelle nascoste non contano), e un'app che esce dal workspace pieno si chiude. Le finestre già aperte si
      * spostano prima, così la nuova trova libero il suo posto e non viene spinta di lato.
      */
     private fun launchWithShell(app: AppEntry, frame: Frame) {
@@ -594,9 +635,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             keepWorkspaces((pending + app.key).fold(workspaces.only(installed)) { all, key -> all.open(key) })
             val shown = allShown()
             // Un workspace pieno lascia fuori l'ultima app: la sua finestra si chiude.
-            closeApps(before + workspaces.apps.flatten() - shown)
+            closeApps(before - workspaces.apps.flatten().toSet())
             minimised = false
-            bound = bound.filterKeys { it in shown } + listOfNotNull(window?.let { app.key to it })
+            if (window != null) bound = bound + (app.key to window)
+            showOnly(shown, tasks)
             val (order, tiles) = shownTiles(frame)
             val (starting, open) = order.zip(tiles).partition { (key, _) -> key in waiting }
             for ((id, tile) in moves(open.map { it.first }, open.map { it.second }, bound, tasks)) place(id, tile)
@@ -605,8 +647,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Con Shizuku: chiude le app degli altri workspace, poi avvia quelle di questo che non hanno già una finestra
-     * in vista, ognuna nel suo riquadro.
+     * Con Shizuku: scambia le finestre degli altri workspace con quelle di questo, poi avvia le app che non ne
+     * hanno una, ognuna nel suo riquadro.
      */
     private fun arrangeWithShell(frame: Frame) {
         stopLaunching()
@@ -614,10 +656,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val (order, tiles) = shownTiles(frame)
         waiting = order.toSet()
         launching = viewModelScope.launch {
-            closeApps(workspaces.apps.flatten() - order.toSet())
             val tasks = shellTasks().orEmpty()
-            bound = link(order, bound, tasks).bound
-            val inPlace = tasks.filter { it.free && it.visible }.mapTo(HashSet()) { it.id }
+            follow(order, tasks)
+            val inPlace = tasks.filter { it.free && (it.visible || it.id in hidden) }.mapTo(HashSet()) { it.id }
+            showOnly(order.toSet(), tasks)
             val (open, starting) = order.zip(tiles).partition { (key, _) -> bound[key] in inPlace }
             waiting = waiting - open.mapTo(HashSet()) { it.first }
             for ((id, tile) in moves(open.map { it.first }, open.map { it.second }, bound, tasks)) place(id, tile)
@@ -665,8 +707,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             delay(SETTLE_STEP_MS)
             tasks = shellTasks() ?: return
             val (order, tiles) = shownTiles(frame)
-            val links = link(order, bound, tasks)
-            bound = links.bound
+            val links = follow(order, tasks)
             lockSizes(tasks)
             val wrong = moves(order, tiles, bound, tasks).filter { (id, _) -> (tries[id] ?: 0) < SETTLE_TRIES }
             steady = if (wrong.isEmpty() && links.closed.isEmpty()) steady + 1 else 0
@@ -687,8 +728,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
      * degli altri workspace non hanno finestre: le ha chiuse Cornice, e restano dove sono.
      */
     private fun relink(tasks: List<ShellTask>): Boolean {
-        val links = link(workspaces.shown.filterNotNull(), bound, tasks)
-        bound = links.bound
+        val links = follow(workspaces.shown.filterNotNull(), tasks)
         // Quelle ancora in fila non hanno una finestra perché Cornice non le ha avviate.
         val closed = links.closed - waiting
         if (closed.isEmpty()) return false
@@ -698,6 +738,28 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         return workspaces.shown != before
     }
 
+    /**
+     * Un'app nascosta che l'utente ha aperto da fuori di Cornice: si va nel suo workspace. Se si è aperta a tutto
+     * schermo, o ce n'è un'altra davanti, si mostra e basta, e non è più dei workspace.
+     */
+    private suspend fun showOpened(tasks: List<ShellTask>): Boolean {
+        hidden.keys.retainAll(tasks.mapTo(HashSet()) { it.id })
+        val now = SystemClock.uptimeMillis()
+        val task = tasks.filter { hidden[it.id]?.opened(it, now) == true }.maxByOrNull { it.active } ?: return false
+        Log.i(Shell.TAG, "Task ${task.id} aperto da fuori")
+        exchange(show = listOf(task.id), hide = emptyList())
+        val key = bound.entries.find { it.value == task.id }?.key ?: return true
+        val index = workspaces.apps.indexOfFirst { key in it }
+        val frame = frame
+        if (task.free && inView.value && frame != null && index >= 0) {
+            keepWorkspaces(workspaces.go(index))
+            arrangeWithShell(frame)
+        } else {
+            keepWorkspaces(workspaces.close(key))
+        }
+        return true
+    }
+
     /** Con Shizuku: un'app chiusa dall'utente esce dal suo workspace, e le altre si allargano nel posto lasciato. */
     private suspend fun watchWindows() {
         // Quando Shizuku arriva (o torna) le finestre aperte senza di lui vanno messe nei riquadri.
@@ -705,16 +767,24 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         var seen = emptyMap<Int, Tile>()
         while (true) {
             delay(WATCH_MS)
-            if (!Shell.active) fresh = true
+            if (!Shell.active) {
+                fresh = true
+                // Le chiude il servizio della shell quando si ferma.
+                hidden.clear()
+                continue
+            }
             // One UI sta ancora cambiando la barra alle finestre: misurate ora, direbbero il limite di prima.
             if (SystemClock.uptimeMillis() - captionChanged < CAPTION_MS) continue
-            // Senza la Home in vista le finestre non si vedono: si guardano al ritorno.
-            if (!inView.value) continue
             // Con le finestre tolte di mezzo mancano tutte, ma non le ha chiuse l'utente.
-            if (!Shell.active || parking.parked || launching?.isActive == true || workspaces.shown.all { it == null }) continue
+            if (parking.parked || launching?.isActive == true) continue
+            // Senza la Home in vista le finestre non si vedono, e si guardano al ritorno: restano quelle nascoste,
+            // che l'utente può aprire da una notifica.
+            val watching = inView.value && workspaces.shown.any { it != null }
+            if (!watching && hidden.isEmpty()) continue
             val tasks = shellTasks() ?: continue
             // Una fila partita durante la lettura ha la precedenza.
             if (launching?.isActive == true || parking.parked) continue
+            if (showOpened(tasks) || !watching) continue
             val changed = relink(tasks)
             if (minimised) {
                 // Riaperte a mano dalla loro bolla: da qui si seguono come le altre.
