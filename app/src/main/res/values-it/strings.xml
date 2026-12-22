@@ -121,7 +121,7 @@
     <!-- Presence sensor -->
     <string name="presence_sensor">Sensore di presenza</string>
     <string name="sensor_running">Pannello attivo</string>
-    <string name="sensor_running_detail">La fotocamera controlla se c\'è qualcuno davanti</string>
+    <string name="sensor_running_detail">La fotocamera controlla ogni tanto se c\'è qualcuno davanti</string>
     <string name="stop_hidden">pannello non più in vista</string>
     <string name="stop_battery_time">tempo a batteria finito</string>
     <string name="stop_screen_off">schermo spento a batteria</string>

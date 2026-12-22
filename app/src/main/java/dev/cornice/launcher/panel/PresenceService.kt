@@ -9,15 +9,20 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.hardware.camera2.CaptureRequest
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
+import android.util.Range
 import android.util.Size
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
+import androidx.camera.camera2.interop.Camera2Interop
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
@@ -58,6 +63,8 @@ private const val FRAME_INTERVAL_MS = 700L
 private const val DARK_INTERVAL_MS = 1_200L
 /** Senza fotogrammi per questo tempo, la fotocamera si riapre. */
 private const val STALL_MS = 15_000L
+/** Ogni quanto si controlla se la presenza è scaduta. */
+private const val EXPIRE_MS = 5_000L
 private const val WAKE_MS = 3_000L
 private const val HIDDEN_GRACE_MS = 5_000L
 /** Oltre questo tempo la fotocamera parte anche se i widget non sono pronti. */
@@ -80,6 +87,10 @@ enum class StopReason(val code: String, val old: String, @param:StringRes val la
  * Guarda dalla fotocamera frontale mentre il pannello è aperto. I fotogrammi restano in memoria
  * il tempo dell'analisi e l'app non ha il permesso di rete.
  *
+ * A schermo acceso la fotocamera sta quasi sempre chiusa: dopo un volto o un tocco si riapre solo poco
+ * prima che lo schermo si spenga (vedi [restUntil]). Se vede soltanto movimento resta aperta, in cerca
+ * di un volto.
+ *
  * In carica continua anche a schermo spento, così può riaccenderlo. A batteria lo fa per i minuti
  * scelti nelle impostazioni, poi si ferma e lo schermo si riaccende con il tasto.
  */
@@ -98,6 +109,10 @@ class PresenceService : LifecycleService() {
     }
     @Volatile private var lastFrame = 0L
     private var running = false
+    /** La fotocamera serve adesso. Si legge e si cambia solo dal thread principale. */
+    private var watching = false
+    /** Il segno certo su cui è stata decisa l'ultima pausa. Si usa solo dal worker. */
+    private var planned = 0L
     private val main = Handler(Looper.getMainLooper())
 
     /** Riacceso lo schermo, se il pannello non torna in vista la fotocamera si ferma. */
@@ -109,7 +124,7 @@ class PresenceService : LifecycleService() {
     private val watchdog = object : Runnable {
         override fun run() {
             val now = SystemClock.elapsedRealtime()
-            if (cameraProvider != null && now - lastFrame > STALL_MS) {
+            if (watching && now - lastFrame > STALL_MS) {
                 Log.w(TAG, "Nessun fotogramma: riapro la fotocamera")
                 lastFrame = now
                 worker.execute { _present.value = tracker.check(now) }
@@ -118,6 +133,55 @@ class PresenceService : LifecycleService() {
             }
             main.postDelayed(this, STALL_MS)
         }
+    }
+
+    /** Finita la pausa: un tocco arrivato nel frattempo la allunga. */
+    private val lookAgain = Runnable { worker.execute(::plan) }
+
+    /** A fotocamera chiusa nessun fotogramma fa scadere la presenza: ci pensa questo. */
+    private val expire = object : Runnable {
+        override fun run() {
+            worker.execute {
+                tracker.onTouch(lastTouch)
+                _present.value = tracker.check(SystemClock.elapsedRealtime())
+            }
+            main.postDelayed(this, EXPIRE_MS)
+        }
+    }
+
+    /** Decide se guardare o riposare. Gira nel worker, come tutto quello che tocca [tracker]. */
+    private fun plan() {
+        tracker.onTouch(lastTouch)
+        val timeout = Settings.System.getInt(contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, 0).toLong()
+        planned = tracker.sureAt
+        val until = restUntil(planned, timeout)
+        // Il servizio può essersi chiuso mentre il worker decideva.
+        main.post {
+            when {
+                !running -> Unit
+                power.isInteractive && until > SystemClock.elapsedRealtime() -> rest(until)
+                else -> watch()
+            }
+        }
+    }
+
+    private fun watch() {
+        main.removeCallbacks(lookAgain)
+        if (watching) return
+        Log.i(TAG, "Fotocamera aperta")
+        watching = true
+        lastFrame = SystemClock.elapsedRealtime()
+        bindCamera()
+    }
+
+    private fun rest(until: Long) {
+        val pause = until - SystemClock.elapsedRealtime()
+        main.removeCallbacks(lookAgain)
+        main.postDelayed(lookAgain, pause)
+        if (!watching) return
+        Log.i(TAG, "Fotocamera chiusa per ${pause / 1000} s")
+        watching = false
+        cameraProvider?.unbindAll()
     }
 
     private fun quit(reason: StopReason) {
@@ -145,6 +209,7 @@ class PresenceService : LifecycleService() {
                 Intent.ACTION_SCREEN_OFF -> {
                     // Un'accensione di pochi secondi, per una notifica, non deve fermare il sensore.
                     main.removeCallbacks(leaveIfHidden)
+                    watch()
                     watchInTheDark()
                 }
                 Intent.ACTION_POWER_DISCONNECTED -> if (!power.isInteractive) watchInTheDark()
@@ -156,6 +221,7 @@ class PresenceService : LifecycleService() {
                     worker.execute {
                         motion.reset()
                         tracker.onScreenOn(SystemClock.elapsedRealtime())
+                        plan()
                     }
                 }
             }
@@ -216,23 +282,32 @@ class PresenceService : LifecycleService() {
             },
         )
         _present.value = true
+        main.postDelayed(expire, EXPIRE_MS)
         // Il servizio parte subito perché Android lo concede solo con il pannello in vista. Fotocamera e
         // riconoscimento aspettano i widget: nei primi secondi chi ha aperto il pannello c'è di sicuro.
         lifecycleScope.launch {
             withTimeoutOrNull(LOADING_MS) { panelLoaded.first { it } }
-            lastFrame = SystemClock.elapsedRealtime()
-            bindCamera()
+            worker.execute(::plan)
             main.postDelayed(watchdog, STALL_MS)
         }
     }
 
+    @OptIn(ExperimentalCamera2Interop::class)
     private fun bindCamera() {
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
             try {
                 val provider = future.get()
                 cameraProvider = provider
+                // Mentre si apriva è arrivato un tocco: non serve più.
+                if (!watching) return@addListener
                 val analysis = ImageAnalysis.Builder()
+                    .also { builder ->
+                        slowest(provider)?.let {
+                            Camera2Interop.Extender(builder)
+                                .setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it)
+                        }
+                    }
                     .setResolutionSelector(
                         ResolutionSelector.Builder()
                             .setResolutionStrategy(
@@ -254,6 +329,11 @@ class PresenceService : LifecycleService() {
             }
         }, ContextCompat.getMainExecutor(this))
     }
+
+    /** Si guarda un fotogramma ogni 700 ms: gli altri scaldano e basta. Il minimo basso serve al buio. */
+    private fun slowest(provider: ProcessCameraProvider): Range<Int>? =
+        provider.getCameraInfo(CameraSelector.DEFAULT_FRONT_CAMERA).supportedFrameRateRanges
+            .minWithOrNull(compareBy({ it.upper }, { it.lower }))
 
     @OptIn(ExperimentalGetImage::class)
     private fun analyze(frame: ImageProxy) {
@@ -278,6 +358,8 @@ class PresenceService : LifecycleService() {
                 val result = tracker.onFrame(now, face, moved, power.isInteractive)
                 _present.value = result.present
                 if (result.wake) wakeScreen()
+                // Un segno certo appena arrivato: per un po' non serve guardare.
+                if (power.isInteractive && tracker.sureAt > planned) plan()
             }
     }
 
@@ -314,6 +396,8 @@ class PresenceService : LifecycleService() {
             super.onDestroy()
             return
         }
+        running = false
+        watching = false
         unregisterReceiver(screenReceiver)
         cameraProvider?.unbindAll()
         releaseCpu()

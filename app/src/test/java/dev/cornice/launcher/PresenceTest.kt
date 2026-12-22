@@ -2,6 +2,7 @@ package dev.cornice.launcher
 
 import dev.cornice.launcher.panel.MotionDetector
 import dev.cornice.launcher.panel.PresenceTracker
+import dev.cornice.launcher.panel.restUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -148,6 +149,38 @@ class PresenceTest {
     @Test fun `a fotocamera ferma la presenza scade lo stesso`() {
         assertTrue(tracker.check(29_000))
         assertFalse(tracker.check(30_000))
+    }
+
+    @Test fun `la fotocamera riapre un minuto prima dello spegnimento`() {
+        assertEquals(1_000L + 4 * 60_000, restUntil(1_000, 5 * 60_000L))
+        assertEquals(1_000L + 60_000, restUntil(1_000, 2 * 60_000L))
+    }
+
+    @Test fun `con uno spegnimento breve la fotocamera guarda sempre`() {
+        for (timeout in listOf(0L, 15_000, 30_000, 60_000)) assertEquals(1_000L, restUntil(1_000, timeout))
+    }
+
+    @Test fun `solo volto, tocco e tasto fanno riposare la fotocamera`() {
+        repeat(20) { frame(motion = true) }
+        assertEquals(0L, tracker.sureAt)
+        frame(face = true)
+        assertEquals(0L, tracker.sureAt)
+        frame(face = true)
+        assertEquals(now, tracker.sureAt)
+        tracker.onTouch(now + 100)
+        assertEquals(now + 100, tracker.sureAt)
+        tracker.onScreenOn(now + 200)
+        assertEquals(now + 200, tracker.sureAt)
+    }
+
+    @Test fun `il nostro risveglio non e un segno certo finche il volto non torna`() {
+        val before = tracker.sureAt
+        wake()
+        frame(motion = true)
+        assertEquals(before, tracker.sureAt)
+        frame(face = true)
+        frame(face = true)
+        assertEquals(now, tracker.sureAt)
     }
 
     private val w = 640

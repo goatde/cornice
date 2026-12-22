@@ -20,6 +20,20 @@ private const val FRAME_GAP_MS = 3_000L
 private const val OWN_WAKE_MS = 5_000L
 private const val LOG_GAP_MS = 60_000L
 
+/** Quanto prima dello spegnimento si guarda se c'è ancora qualcuno. */
+const val LOOK_MS = 60_000L
+/** Una pausa più corta non vale la fatica di chiudere e riaprire la fotocamera. */
+private const val MIN_REST_MS = 20_000L
+
+/**
+ * Fino a quando la fotocamera può restare chiusa dopo un segno certo, dato lo spegnimento automatico
+ * scelto in Android. Se è troppo corto per una pausa torna [sureAt] stesso: si guarda sempre.
+ */
+fun restUntil(sureAt: Long, screenTimeoutMs: Long): Long {
+    val rest = screenTimeoutMs - LOOK_MS
+    return if (rest < MIN_REST_MS) sureAt else sureAt + rest
+}
+
 /**
  * Decide se c'è qualcuno davanti al tablet.
  *
@@ -41,6 +55,9 @@ class PresenceTracker(
     }
 
     private var lastSeen = startedAt
+    /** L'ultimo segno certo: volto, tocco o tasto. Il movimento da solo non lo è. */
+    var sureAt = startedAt
+        private set
     /** Fin quando il movimento può bastare da solo. Lo rinnovano volto, tocco e tasto. */
     private var motionUntil = startedAt + motionOnlyMs
     private var lastFrame = startedAt
@@ -134,6 +151,7 @@ class PresenceTracker(
 
     /** Un segno che viene di sicuro da una persona: ridà tempo anche al movimento. */
     private fun confirm(at: Long, by: Sign) {
+        sureAt = maxOf(sureAt, at)
         motionUntil = maxOf(motionUntil, at + motionOnlyMs)
         motionExpired = false
         renew(at, by)

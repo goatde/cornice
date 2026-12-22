@@ -124,7 +124,7 @@
     <!-- Presence sensor -->
     <string name="presence_sensor">Presence sensor</string>
     <string name="sensor_running">Panel active</string>
-    <string name="sensor_running_detail">The camera is checking whether someone is there</string>
+    <string name="sensor_running_detail">The camera checks now and then whether someone is there</string>
     <string name="stop_hidden">panel no longer in view</string>
     <string name="stop_battery_time">time on battery ran out</string>
     <string name="stop_screen_off">screen off on battery</string>

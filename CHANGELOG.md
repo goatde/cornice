@@ -12,6 +12,9 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 
 ### Changed
 
+- In the panel the camera is closed most of the time. After it sees a face, or you touch the screen, it opens
+  again only for the last minute before the screen would turn off, and while the screen is off. It also
+  runs at a lower frame rate.
 - With Shizuku, switching workspace is instant: the apps of the others stay alive, hidden, instead of being
   closed and started again. The same goes for opening the settings or the panel. If Android needs the
   memory it can still close a hidden app, which starts again when you come back.
