@@ -56,9 +56,11 @@ class ArrangeTest {
         val tasks = listOf(ShellTask(7, FREEFORM, true, now, "a/a.Main"))
         val wrong = listOf(7 to old)
         assertEquals(emptyList<Any>(), strayed(wrong, tasks, mapOf(7 to old), emptyMap()))
-        assertEquals(wrong, strayed(wrong, tasks, mapOf(7 to now), mapOf(7 to old)))
+        assertEquals(wrong, strayed(wrong, tasks, mapOf(7 to now), mapOf(7 to (old to old))))
         // Android la tiene lì: riprovare ogni secondo non servirebbe.
-        assertEquals(emptyList<Any>(), strayed(wrong, tasks, mapOf(7 to now), mapOf(7 to now)))
+        assertEquals(emptyList<Any>(), strayed(wrong, tasks, mapOf(7 to now), mapOf(7 to (old to now))))
+        // Il riquadro è cambiato: quello che valeva per il vecchio non conta.
+        assertEquals(wrong, strayed(wrong, tasks, mapOf(7 to now), mapOf(7 to (now to now))))
     }
 
     @Test fun `nessuna app, nessun riquadro`() = assertEquals(emptyList<Tile>(), arrange(area, gap, 0))
@@ -194,7 +196,8 @@ class ArrangeTest {
         assertEquals(49, left.top)
         assertEquals(49, top.top)
         assertEquals(left.bottom, bottom.bottom)
-        assertEquals(top.bottom + 8, bottom.top)
+        // La barra di ogni finestra è 22 px più alta del previsto: anche quella di sotto vuole il suo spazio.
+        assertEquals(top.bottom + 8 + 22, bottom.top)
     }
 
     @Test fun `un pavimento più in basso dell'area non la svuota`() {

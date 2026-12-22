@@ -5,6 +5,7 @@ import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.graphics.Rect
 import android.os.Bundle
 import android.provider.Settings
@@ -18,31 +19,45 @@ import dev.cornice.launcher.ui.RailWidth
 private const val KEY_WINDOWING_MODE = "android.activity.windowingMode"
 private const val WINDOWING_MODE_FREEFORM = 5
 private const val EXTRA_RAISED = "dev.cornice.launcher.raised"
-private val Gap = 8.dp
+/** One UI disegna attorno a ogni finestra un bordo, fuori dai limiti che le si danno: sopra c'è anche la barretta. */
+private val Border = 6.dp
+private val Handle = 13.dp
+/** Lo spazio minimo tra la cornice e le finestre, se la barra di stato non ne impone di più. */
+private val Margin = 8.dp
+/** Barretta o barra con i tasti: si sceglie dal menu delle finestre di One UI. Cornice non la può leggere. */
+private const val CAPTION_TYPE = "freeform_caption_type"
 
 object FreeWindows {
     fun supported(context: Context) =
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT) ||
             Settings.Global.getInt(context.contentResolver, "enable_freeform_support", 0) == 1
 
-    /** L'area dei riquadri dentro la cornice: la barra a sinistra resta scoperta, con i pallini da toccare. */
+    /** Avvisa quando cambia la barra delle finestre: da questa dipende quanto possono salire. */
+    fun watchCaption(context: Context, observer: ContentObserver) =
+        context.contentResolver.registerContentObserver(Settings.Global.getUriFor(CAPTION_TYPE), false, observer)
+
+    /**
+     * L'area dei riquadri dentro la cornice: la barra a sinistra resta scoperta, con i pallini da toccare. Le finestre
+     * non salgono sopra la barra di stato: lo spazio che resta lì si lascia uguale su tutti i lati e tra le finestre.
+     */
     fun frame(activity: Activity): Frame {
         val metrics = activity.windowManager.maximumWindowMetrics
         // Come la cornice: con i gesti la navigazione non si tocca e il bordo in basso è come gli altri.
         val bars = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.tappableElement())
-        // Android tiene le finestre libere sotto la barra di stato: un riquadro che ci entra viene spinto giù.
         val status = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars())
         val bounds = metrics.bounds
         return with(Density(activity)) {
             val edge = EdgeWidth.roundToPx()
-            val gap = Gap.roundToPx()
+            val margin = maxOf(status.top - edge, Margin.roundToPx())
+            val border = Border.roundToPx()
+            val handle = Handle.roundToPx()
             val area = Tile(
-                left = bounds.left + RailWidth.roundToPx() + gap,
-                top = bounds.top + maxOf(edge, status.top) + gap,
-                right = bounds.right - edge - gap,
-                bottom = bounds.bottom - maxOf(edge, bars.bottom) - gap,
+                left = bounds.left + RailWidth.roundToPx() + margin + border,
+                top = bounds.top + edge + margin + handle,
+                right = bounds.right - edge - margin - border,
+                bottom = bounds.bottom - maxOf(edge, bars.bottom) - margin - border,
             )
-            Frame(area, gap)
+            Frame(area, margin + 2 * border, margin + border + handle)
         }
     }
 

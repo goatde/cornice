@@ -52,8 +52,8 @@ data class Workspaces(val current: Int = 0, val slots: List<List<String?>> = Lis
 data class Tile(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
 /** I posti, sempre gli stessi: la metà sinistra, poi i due quarti a destra. */
-fun tiles(area: Tile, gap: Int): List<Tile> {
+fun tiles(area: Tile, gap: Int, rowGap: Int = gap): List<Tile> {
     val left = area.copy(right = (area.left + area.right - gap) / 2)
-    val top = Tile(left.right + gap, area.top, area.right, (area.top + area.bottom - gap) / 2)
-    return listOf(left, top, top.copy(top = top.bottom + gap, bottom = area.bottom))
+    val top = Tile(left.right + gap, area.top, area.right, (area.top + area.bottom - rowGap) / 2)
+    return listOf(left, top, top.copy(top = top.bottom + rowGap, bottom = area.bottom))
 }

@@ -5,29 +5,29 @@ const val FREEFORM = 5
 /** Di quanto può sbagliare una finestra prima che Cornice la rimetta a posto. */
 private const val SLACK = 2
 
-/** L'area dei riquadri dentro la cornice, con lo spazio tra una finestra e l'altra. */
-data class Frame(val area: Tile, val gap: Int) {
+/** L'area dei riquadri dentro la cornice, con lo spazio tra due finestre affiancate e tra due una sull'altra. */
+data class Frame(val area: Tile, val gap: Int, val rowGap: Int = gap) {
     /** I posti fissi di quando Cornice non può spostare le finestre aperte. */
-    val fixed: List<Tile> get() = tiles(area, gap)
-    fun arrange(count: Int) = arrange(area, gap, count)
-    /** La stessa area, che non sale sopra [top]. */
-    fun below(top: Int) = if (top <= area.top || top >= area.bottom) this else copy(area = area.copy(top = top))
+    val fixed: List<Tile> get() = tiles(area, gap, rowGap)
+    fun arrange(count: Int) = arrange(area, gap, count, rowGap)
+    /** La stessa area, che non sale sopra [top]: la barra delle finestre è più alta, e lo è anche per quelle sotto. */
+    fun below(top: Int) = if (top <= area.top || top >= area.bottom) this else copy(area = area.copy(top = top), rowGap = rowGap + top - area.top)
 }
 
 /**
  * I riquadri per il numero di app: tutta l'area, due metà, la metà sinistra e due quarti a destra, quattro quarti.
  * La quarta va sotto la prima, così le altre due non si muovono.
  */
-fun arrange(area: Tile, gap: Int, count: Int): List<Tile> = when (count) {
+fun arrange(area: Tile, gap: Int, count: Int, rowGap: Int = gap): List<Tile> = when (count) {
     0 -> emptyList()
     1 -> listOf(area)
     2 -> {
         val left = area.copy(right = (area.left + area.right - gap) / 2)
         listOf(left, area.copy(left = left.right + gap))
     }
-    3 -> tiles(area, gap)
+    3 -> tiles(area, gap, rowGap)
     else -> {
-        val (left, top, bottom) = tiles(area, gap)
+        val (left, top, bottom) = tiles(area, gap, rowGap)
         listOf(left.copy(bottom = top.bottom), top, bottom, left.copy(top = bottom.top))
     }
 }
@@ -96,12 +96,12 @@ fun moves(order: List<String>, tiles: List<Tile>, bound: Map<String, Int>, tasks
 /**
  * Le finestre che l'utente ha spostato o ridimensionato, spesso per sbaglio tirando giù le notifiche. Solo quelle
  * ferme da una lettura all'altra ([seen]), per non litigare con il dito, e mai quelle rimaste dove Android le ha
- * volute l'ultima volta che Cornice le ha messe a posto ([resting]).
+ * volute l'ultima volta che Cornice le ha messe in quello stesso riquadro ([resting], riquadro e posto vero).
  */
-fun strayed(wrong: List<Pair<Int, Tile>>, tasks: List<ShellTask>, seen: Map<Int, Tile>, resting: Map<Int, Tile>) =
-    wrong.filter { (id, _) ->
+fun strayed(wrong: List<Pair<Int, Tile>>, tasks: List<ShellTask>, seen: Map<Int, Tile>, resting: Map<Int, Pair<Tile, Tile>>) =
+    wrong.filter { (id, tile) ->
         val task = tasks.find { it.id == id }
-        task != null && task.visible && seen[id] == task.bounds && resting[id] != task.bounds
+        task != null && task.visible && seen[id] == task.bounds && resting[id] != tile to task.bounds
     }
 
 /**

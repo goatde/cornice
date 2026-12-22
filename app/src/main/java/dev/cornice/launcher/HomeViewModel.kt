@@ -2,9 +2,8 @@ package dev.cornice.launcher
 
 import android.app.Application
 import android.app.KeyguardManager
-import android.content.Context
+import android.database.ContentObserver
 import android.os.PowerManager
-import androidx.core.content.edit
 import dev.cornice.launcher.panel.PanelActivity
 import dev.cornice.launcher.tiling.FIXED_TILES
 import dev.cornice.launcher.tiling.TILES
@@ -78,6 +77,8 @@ private const val HOME_KEY_MS = 1_500L
 
 /** Con Shizuku: ogni quanto Cornice guarda quali finestre sono ancora aperte. */
 private const val WATCH_MS = 1_000L
+/** Quanto dura il cambio della barra delle finestre in One UI. */
+private const val CAPTION_MS = 1_500L
 /** Dopo un avvio, quanto si seguono le finestre per rimetterle a posto (One UI le sposta di 13 px). */
 private const val SETTLE_MS = 5_000L
 private const val SETTLE_STEP_MS = 250L
@@ -109,24 +110,32 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val homeComing = MutableStateFlow(0)
     /** Con Shizuku: il task di ogni app dei workspace, legato dopo l'avvio. */
     private var bound = emptyMap<String, Int>()
-    /** Dove è rimasta ogni finestra l'ultima volta che Cornice l'ha messa a posto. */
-    private val resting = HashMap<Int, Tile>()
+    /** L'ultimo riquadro che Cornice ha dato a ogni finestra, e dove è finita davvero. */
+    private val resting = HashMap<Int, Pair<Tile, Tile>>()
     /** I task che l'utente non può ridimensionare trascinando i bordi. */
     private val locked = HashSet<Int>()
     /** Lo scarto di One UI sui ridimensionamenti, visto in questa sessione. */
     private var shift = Shift()
     /**
      * Sopra quest'altezza Android non lascia salire le finestre, se lo si è visto: i riquadri partono da qui.
-     * Si ricorda per ogni area, così vale anche quando Shizuku non c'è.
+     * Non si salva: dipende dalla barra delle finestre, che si cambia in One UI.
      */
     private var floor = Int.MIN_VALUE
+    /** La barra delle finestre è cambiata in One UI: il limite è un altro, e si riprova dall'alto. */
+    private val captionChanges = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            Log.i(Shell.TAG, "Barra delle finestre cambiata")
+            floor = Int.MIN_VALUE
+            captionChanged = SystemClock.uptimeMillis()
+        }
+    }
+    private var captionChanged = 0L
     /** L'ultima area dei riquadri arrivata dalla Home: serve quando un'app si chiude da sola. */
     private var frame: Frame? = null
     /** Le finestre tolte di mezzo per un pannello di Cornice. */
     private var parking = Parking()
     /** Le finestre ridotte per un pannello e non riaperte: finché restano giù non si rimettono a posto. */
     private var minimised = false
-    private val tilingPrefs = application.getSharedPreferences("tiling", Context.MODE_PRIVATE)
     private val canTile = FreeWindows.supported(application)
     private val power = application.getSystemService(PowerManager::class.java)
     private val keyguard = application.getSystemService(KeyguardManager::class.java)
@@ -164,6 +173,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         repository.apps.onEach { apps = it }.launchIn(viewModelScope)
         wallpaperManager.addOnColorsChangedListener(onColors, Handler(Looper.getMainLooper()))
         refreshPalette()
+        // Fino alla 0.6.0 il limite si salvava, e restava quello della barra più alta anche tolti i tasti.
+        application.deleteSharedPreferences("tiling")
+        if (canTile) FreeWindows.watchCaption(application, captionChanges)
         viewModelScope.launch { watchWindows() }
         PanelActivity.shown.onEach(::panelShown).launchIn(viewModelScope)
     }
@@ -172,7 +184,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { WallpaperPalette.refresh(getApplication()) }
     }
 
-    override fun onCleared() = wallpaperManager.removeOnColorsChangedListener(onColors)
+    override fun onCleared() {
+        wallpaperManager.removeOnColorsChangedListener(onColors)
+        getApplication<Application>().contentResolver.unregisterContentObserver(captionChanges)
+    }
 
     fun openDrawer() {
         closePanels()
@@ -328,11 +343,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     /** L'area dei riquadri della Home, a ogni ritorno e rotazione. */
     fun useFrame(next: Frame) {
         if (next == frame) return
-        if (next.area != frame?.area) floor = tilingPrefs.getInt(floorKey(next), Int.MIN_VALUE)
+        if (next.area != frame?.area) floor = Int.MIN_VALUE
         frame = next
     }
-
-    private fun floorKey(frame: Frame) = "floor:${frame.area.left},${frame.area.right},${frame.area.bottom}"
 
     private fun tilingOn() = canTile && OptionsStore.options.value.tiling
 
@@ -477,8 +490,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
      * 22 px più in basso di quelle avviate): lo scarto visto si toglie da questo e dai ridimensionamenti dopo.
      */
     private suspend fun place(id: Int, tile: Tile) {
+        val before = floor
         move(id, tile)
-        shellTasks()?.find { it.id == id }?.let { resting[id] = it.bounds }
+        // Scoperto un limite nuovo, il riquadro è cambiato: la finestra non è ancora al suo posto.
+        if (floor != before) resting.remove(id) else shellTasks()?.find { it.id == id }?.let { resting[id] = tile to it.bounds }
     }
 
     private suspend fun move(id: Int, tile: Tile) {
@@ -496,7 +511,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             floorOf(tile, before, actual)?.takeIf { it > floor }?.let {
                 Log.i(Shell.TAG, "Le finestre non salgono sopra $it: i riquadri partono da lì")
                 floor = it
-                frame?.let { frame -> tilingPrefs.edit { putInt(floorKey(frame), it) } }
             }
             val next = shift.learn(asked, tile, before, actual)
             if (next == shift) return
@@ -663,6 +677,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         while (true) {
             delay(WATCH_MS)
             if (!Shell.active) fresh = true
+            // One UI sta ancora cambiando la barra alle finestre: misurate ora, direbbero il limite di prima.
+            if (SystemClock.uptimeMillis() - captionChanged < CAPTION_MS) continue
             // Con le finestre tolte di mezzo mancano tutte, ma non le ha chiuse l'utente.
             if (!Shell.active || parking.parked || launching?.isActive == true || workspaces.shown.all { it == null }) continue
             val tasks = shellTasks() ?: continue

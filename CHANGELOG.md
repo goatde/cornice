@@ -17,10 +17,12 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
   notifications does not shrink an app by mistake. A window you drag away goes back to its tile.
 - The Shizuku switch is on only while Shizuku is running. After a restart of the tablet it shows as off,
   with a button to open Shizuku, and turns on by itself once Shizuku has started.
-- The frame stays still when apps open side by side. Its top edge used to thicken around them.
+- The frame stays still when apps open side by side. Its top edge used to thicken around them. The
+  windows now sit centred in it, with the same space on every side and between them.
 
 ### Fixed
 
+- After showing the window buttons in One UI and hiding them again, windows stayed lower than they should.
 - Without Shizuku, closing the settings or the panel opened every app of the workspace again, even the
   ones you had closed. Their windows now stay minimised until you tap the workspace's dot. With Shizuku
   the apps come back as before, without the ones you closed.
