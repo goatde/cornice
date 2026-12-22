@@ -12,13 +12,7 @@ data class Frame(val area: Tile, val gap: Int) {
     fun arrange(count: Int) = arrange(area, gap, count)
     /** La stessa area, che non sale sopra [top]. */
     fun below(top: Int) = if (top <= area.top || top >= area.bottom) this else copy(area = area.copy(top = top))
-    /** Il foro della cornice attorno alle finestre: lo stesso spazio che c'è tra una finestra e l'altra. */
-    val hole: Tile get() = Tile(area.left - gap, area.top - gap, area.right + gap, area.bottom + gap)
 }
-
-/** Lo spessore della cornice sui quattro lati (sinistra, alto, destra, basso) con il foro [hole], per la Home in [home]. */
-fun holeInsets(hole: Tile, home: Tile) =
-    listOf(hole.left - home.left, hole.top - home.top, home.right - hole.right, home.bottom - hole.bottom).map { it.coerceAtLeast(0) }
 
 /**
  * I riquadri per il numero di app: tutta l'area, due metà, la metà sinistra e due quarti a destra, quattro quarti.

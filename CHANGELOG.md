@@ -9,6 +9,7 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 - With Shizuku a workspace holds four apps: the fourth goes below the first. Without it, still three.
 - With Shizuku, the edges of the windows in a workspace no longer resize them, so pulling down the
   notifications does not shrink an app by mistake. A window you drag away goes back to its tile.
+- The frame stays still when apps open side by side. Its top edge used to thicken around them.
 
 ### Fixed
 

@@ -301,7 +301,6 @@ class MainActivity : ComponentActivity() {
                         } else {
                             null
                         },
-                        windowHole = if (canTile && options.tiling) model.windowHole else null,
                         widgets = home.widgets,
                         widgetColors = seeds?.let(::systemColors),
                         widgetPickerOpen = home.pickerOpen,

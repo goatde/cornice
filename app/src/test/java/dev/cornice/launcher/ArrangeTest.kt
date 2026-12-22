@@ -4,7 +4,6 @@ import dev.cornice.launcher.tiling.strayed
 import dev.cornice.launcher.tiling.FREEFORM
 import dev.cornice.launcher.tiling.Frame
 import dev.cornice.launcher.tiling.floorOf
-import dev.cornice.launcher.tiling.holeInsets
 import dev.cornice.launcher.tiling.Links
 import dev.cornice.launcher.tiling.ShellTask
 import dev.cornice.launcher.tiling.Tile
@@ -198,25 +197,8 @@ class ArrangeTest {
         assertEquals(top.bottom + 8, bottom.top)
     }
 
-    @Test fun `il foro della cornice lascia attorno alle finestre lo spazio che c'è tra loro`() {
-        // Sul tablet: le finestre non salgono sopra 49, la cornice segue.
-        val frame = Frame(Tile(107, 27, 1893, 1173), 11).below(49)
-        assertEquals(Tile(96, 38, 1904, 1184), frame.hole)
-        val (left, top, right, bottom) = holeInsets(frame.hole, Tile(0, 0, 1920, 1200))
-        assertEquals(listOf(96, 38, 16, 16), listOf(left, top, right, bottom))
-        // Con la barra di stato in vista la Home può partire più in basso: il foro resta dov'è sullo schermo.
-        assertEquals(listOf(96, 6, 16, 16), holeInsets(frame.hole, Tile(0, 32, 1920, 1200)))
-        // Tra il bordo e le finestre lo stesso spazio che tra due finestre.
-        val (a, b) = frame.arrange(2)
-        assertEquals(b.left - a.right, a.left - frame.hole.left)
-        assertEquals(frame.hole.bottom - a.bottom, a.top - frame.hole.top)
-    }
-
     @Test fun `un pavimento più in basso dell'area non la svuota`() {
         val frame = Frame(Tile(107, 27, 1893, 1173), 11)
         assertEquals(frame, frame.below(1173))
     }
-
-    @Test fun `il foro non esce dallo schermo`() =
-        assertEquals(listOf(0, 0, 0, 0), holeInsets(Tile(-5, -5, 1930, 1210), Tile(0, 0, 1920, 1200)))
 }

@@ -4,7 +4,6 @@ import android.app.Application
 import android.app.KeyguardManager
 import android.content.Context
 import android.os.PowerManager
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.core.content.edit
 import dev.cornice.launcher.panel.PanelActivity
 import dev.cornice.launcher.tiling.FIXED_TILES
@@ -117,16 +116,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     /** Lo scarto di One UI sui ridimensionamenti, visto in questa sessione. */
     private var shift = Shift()
     /**
-     * Sopra quest'altezza Android non lascia salire le finestre, se lo si è visto: i riquadri partono da qui, e la
-     * cornice li segue. Si ricorda per ogni area, così vale anche quando Shizuku non c'è.
+     * Sopra quest'altezza Android non lascia salire le finestre, se lo si è visto: i riquadri partono da qui.
+     * Si ricorda per ogni area, così vale anche quando Shizuku non c'è.
      */
-    private var floor by mutableIntStateOf(Int.MIN_VALUE)
+    private var floor = Int.MIN_VALUE
     /** L'ultima area dei riquadri arrivata dalla Home: serve quando un'app si chiude da sola. */
-    private var frame by mutableStateOf<Frame?>(null)
+    private var frame: Frame? = null
     /** Le finestre tolte di mezzo per un pannello di Cornice. */
-    private var parking by mutableStateOf(Parking())
-    /** Le finestre ridotte per un pannello e non riaperte: attorno non c'è niente, la cornice è quella di sempre. */
-    private var minimised by mutableStateOf(false)
+    private var parking = Parking()
+    /** Le finestre ridotte per un pannello e non riaperte: finché restano giù non si rimettono a posto. */
+    private var minimised = false
     private val tilingPrefs = application.getSharedPreferences("tiling", Context.MODE_PRIVATE)
     private val canTile = FreeWindows.supported(application)
     private val power = application.getSystemService(PowerManager::class.java)
@@ -157,13 +156,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     val dock: List<AppEntry>
         get() = apps.associateBy { it.key }.let { byKey -> dockKeys.mapNotNull(byKey::get) }
-
-    /**
-     * Il foro della cornice quando ci sono app affiancate, in pixel dello schermo: attorno all'area dove stanno
-     * davvero le finestre. Null senza finestre, e allora la cornice è quella di sempre.
-     */
-    val windowHole: Tile?
-        get() = frame?.takeIf { !parking.parked && !minimised && workspaces.shown.any { it != null } }?.below(floor)?.hole
 
     val workspaceApps: List<List<AppEntry>>
         get() = apps.associateBy { it.key }.let { byKey -> workspaces.apps.map { it.mapNotNull(byKey::get) } }

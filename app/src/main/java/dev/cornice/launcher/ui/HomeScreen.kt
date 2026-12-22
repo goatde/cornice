@@ -43,9 +43,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.layout.positionOnScreen
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.round
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -54,10 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import android.util.SparseIntArray
-import androidx.compose.ui.platform.LocalDensity
 import dev.cornice.launcher.apps.AppEntry
-import dev.cornice.launcher.tiling.Tile
-import dev.cornice.launcher.tiling.holeInsets
 import dev.cornice.launcher.widgets.MEDIA_WIDGET
 import dev.cornice.launcher.widgets.PlacedWidget
 import dev.cornice.launcher.focus.FocusState
@@ -79,8 +73,6 @@ data class HomeState(
     val settings: SettingsState,
     /** Null se le finestre affiancate sono spente. */
     val workspaces: WorkspaceState?,
-    /** Il foro della cornice attorno alle app affiancate, in pixel dello schermo; null senza. */
-    val windowHole: Tile? = null,
     val widgets: List<PlacedWidget>,
     val widgetColors: SparseIntArray?,
     val widgetPickerOpen: Boolean,
@@ -113,24 +105,8 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
         LocalThemedIcons provides state.wallpapers.themedIcons,
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            // Solo il disegno segue le finestre: widget, dock e pannelli restano dove sono. Il foro è in pixel
-            // dello schermo, e la Home non parte sempre da 0: con la barra di stato in vista scende sotto.
-            val hole = state.windowHole
-            var corner by remember { mutableStateOf<IntRect?>(null) }
-            val at = corner
-            val drawn = if (hole == null || at == null) insets else {
-                with(LocalDensity.current) {
-                    holeInsets(hole, Tile(at.left, at.top, at.right, at.bottom)).let { (l, t, r, b) ->
-                        FrameInsets(l.toDp(), t.toDp(), r.toDp(), b.toDp())
-                    }
-                }
-            }
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .onGloballyPositioned { corner = IntRect(it.positionOnScreen().round(), it.size) }
-                    .wallpaperFrame(MaterialTheme.colorScheme.surfaceContainer, drawn),
-            )
+            // La cornice sta ferma: le finestre affiancate ci stanno dentro, non la spostano.
+            Box(Modifier.fillMaxSize().wallpaperFrame(MaterialTheme.colorScheme.surfaceContainer, insets))
             val panelHeight = (maxHeight - insets.top - insets.bottom) * 0.94f
             val roomy = maxWidth > 900.dp
             val widgetBounds = remember { mutableStateMapOf<Int, Rect>() }
