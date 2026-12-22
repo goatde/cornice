@@ -150,7 +150,7 @@
     <!-- Settings: experimental -->
     <string name="experimental">Sperimentale</string>
     <string name="tiling">App affiancate</string>
-    <string name="tiling_detail">Fino a 3 app per workspace, con i pallini nella barra</string>
+    <string name="tiling_detail">Fino a 3 app per workspace, 4 con Shizuku, con i pallini nella barra</string>
     <string name="tiling_hint">Tieni premuto un pallino per togliere un\'app. Alcune app si adattano male alle finestre piccole.</string>
     <string name="over_apps_why">Per aprire l\'elenco sopra le app serve il permesso di Android.</string>
     <string name="shizuku_windows">Finestre con Shizuku</string>
@@ -161,7 +161,8 @@
     <string name="accessibility_off">Non ancora attivo: in Accessibilità accendi Cornice. Serve solo a premere il tasto Home.</string>
     <string name="open_accessibility">Apri Accessibilità</string>
     <string name="shizuku_missing">Shizuku non è installato: le finestre restano nei posti fissi.</string>
-    <string name="shizuku_stopped">Shizuku non è avviato (dopo ogni riavvio va riavviato): le finestre restano nei posti fissi.</string>
+    <string name="shizuku_stopped">Shizuku non è avviato: avvialo dalla sua app e questo si accende da solo. Si ferma a ogni riavvio del tablet.</string>
+    <string name="open_shizuku">Apri Shizuku</string>
     <string name="shizuku_permission">Shizuku è avviato, manca il permesso per Cornice.</string>
     <string name="give_permission">Dai il permesso</string>
     <string name="shizuku_denied">Permesso negato: consentilo a Cornice dall\'app Shizuku.</string>

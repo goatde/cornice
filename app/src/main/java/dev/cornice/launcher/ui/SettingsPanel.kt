@@ -84,6 +84,8 @@ class SettingsActions(
     val allowOverApps: () -> Unit,
     /** Chiede a Shizuku il permesso, con il suo dialogo. */
     val allowShell: () -> Unit,
+    /** Apre l'app di Shizuku, da dove l'utente lo avvia. */
+    val openShizuku: () -> Unit,
     /** Apre la pagina Accessibilità di Android. */
     val allowHomeKey: () -> Unit,
 )
@@ -229,8 +231,14 @@ private fun BetaCard(state: SettingsState, actions: SettingsActions) = Section(s
         FilledTonalButton(onClick = actions.allowOverApps) { Text(stringResource(R.string.allow)) }
     }
     if (options.tiling) {
-        Toggle(stringResource(R.string.shizuku_windows), stringResource(R.string.shizuku_windows_detail), options.shizukuWindows) {
-            actions.change(options.copy(shizukuWindows = it))
+        // Acceso solo se Shizuku lavora davvero: dopo un riavvio del tablet è fermo, e l'interruttore lo deve dire.
+        val working = options.shizukuWindows && (state.shell == ShellState.Ready || state.shell == ShellState.Starting)
+        Toggle(stringResource(R.string.shizuku_windows), stringResource(R.string.shizuku_windows_detail), working) {
+            when {
+                !it || !options.shizukuWindows -> actions.change(options.copy(shizukuWindows = it))
+                state.shell == ShellState.Permission -> actions.allowShell()
+                else -> actions.openShizuku()
+            }
         }
         if (options.shizukuWindows) ShellStatus(state.shell, actions)
         Toggle(stringResource(R.string.separate_workspaces), stringResource(R.string.separate_workspaces_detail), options.separateWorkspaces) {
@@ -250,7 +258,10 @@ private fun BetaCard(state: SettingsState, actions: SettingsActions) = Section(s
 private fun ShellStatus(shell: ShellState, actions: SettingsActions) {
     when (shell) {
         ShellState.Missing -> Muted(stringResource(R.string.shizuku_missing))
-        ShellState.Stopped -> Muted(stringResource(R.string.shizuku_stopped))
+        ShellState.Stopped -> {
+            Muted(stringResource(R.string.shizuku_stopped))
+            FilledTonalButton(onClick = actions.openShizuku) { Text(stringResource(R.string.open_shizuku)) }
+        }
         ShellState.Permission -> {
             Muted(stringResource(R.string.shizuku_permission))
             FilledTonalButton(onClick = actions.allowShell) { Text(stringResource(R.string.give_permission)) }

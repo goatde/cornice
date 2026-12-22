@@ -153,7 +153,7 @@
     <!-- Settings: experimental -->
     <string name="experimental">Experimental</string>
     <string name="tiling">Side-by-side apps</string>
-    <string name="tiling_detail">Up to 3 apps per workspace, with the dots in the rail</string>
+    <string name="tiling_detail">Up to 3 apps per workspace, 4 with Shizuku, with the dots in the rail</string>
     <string name="tiling_hint">Touch and hold a dot to remove an app. Some apps do not adapt well to small windows.</string>
     <string name="over_apps_why">Opening the app list over other apps needs Android\'s permission.</string>
     <string name="shizuku_windows">Windows with Shizuku</string>
@@ -164,7 +164,8 @@
     <string name="accessibility_off">Not active yet: turn on Cornice in Accessibility. It is only used to press the Home button.</string>
     <string name="open_accessibility">Open Accessibility</string>
     <string name="shizuku_missing">Shizuku is not installed: windows stay in the fixed places.</string>
-    <string name="shizuku_stopped">Shizuku is not running (it must be started again after every restart): windows stay in the fixed places.</string>
+    <string name="shizuku_stopped">Shizuku is not running: start it from its app and this turns on by itself. It stops every time the tablet restarts.</string>
+    <string name="open_shizuku">Open Shizuku</string>
     <string name="shizuku_permission">Shizuku is running, but Cornice does not have its permission yet.</string>
     <string name="give_permission">Give permission</string>
     <string name="shizuku_denied">Permission denied: allow Cornice from the Shizuku app.</string>

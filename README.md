@@ -36,8 +36,8 @@ on the Android 16 emulator.
 ### Tiling (experimental)
 
 - **Apps side by side**: up to three inside the frame, in each of three workspaces.
-- **Optional [Shizuku](https://github.com/RikkaApps/Shizuku) support**: tiles rearrange by
-  themselves when an app opens or closes.
+- **Optional [Shizuku](https://github.com/RikkaApps/Shizuku) support**: up to four apps, and tiles that
+  rearrange by themselves when one opens or closes.
 
 Tiling is off by default and needs a tablet with free-form windows. Expect rough edges.
 

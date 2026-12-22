@@ -79,6 +79,9 @@ object Shell {
         refresh()
     }
 
+    /** L'app di Shizuku; null se non c'è. */
+    fun managerIntent(context: Context) = context.packageManager.getLaunchIntentForPackage(MANAGER)
+
     fun requestPermission() {
         if (Shizuku.pingBinder()) Shizuku.requestPermission(REQUEST)
     }

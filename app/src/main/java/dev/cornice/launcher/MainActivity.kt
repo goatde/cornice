@@ -225,6 +225,7 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 allowShell = Shell::requestPermission,
+                openShizuku = { Shell.managerIntent(this)?.let(::startActivity) },
                 allowHomeKey = {
                     try {
                         startActivity(HomeKey.openSettings())
