@@ -44,6 +44,9 @@ class WallpaperRepository(private val context: Context) {
     var current: Uri? = prefs.getString("current", null)?.toUri()
         private set
 
+    /** A selettore chiuso le anteprime non servono: su un tablet con poca RAM la occuperebbero per niente. */
+    fun forgetThumbnails() = thumbnails.evictAll()
+
     fun useFolder(uri: Uri) {
         val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
         resolver.takePersistableUriPermission(uri, read)

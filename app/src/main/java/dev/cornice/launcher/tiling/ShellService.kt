@@ -3,6 +3,9 @@ package dev.cornice.launcher.tiling
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Rect
+import java.lang.reflect.Field
+import java.lang.reflect.Method
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.system.exitProcess
 
 /** Come `am task resize`: la finestra resta viva e si ridisegna. */
@@ -21,21 +24,27 @@ class ShellService : IShellWindows.Stub() {
         Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)!!
     }
 
+    /** Un elenco al secondo, su ogni task: cercare i campi ogni volta costerebbe più di leggerli. */
+    private val fields = ConcurrentHashMap<Pair<Class<*>, String>, Field>()
+    private val getTasks: Method by lazy { api.methods.filter { it.name == "getTasks" }.maxBy { it.parameterCount } }
+
     override fun destroy() = exitProcess(0)
 
     override fun tasks(): Array<String> = shielded {
         // La firma cambia tra le versioni di Android: il primo intero è quanti, gli altri il display (-1, tutti).
-        val get = api.methods.filter { it.name == "getTasks" }.maxBy { it.parameterCount }
         var ints = 0
-        val args = get.parameterTypes.map<Class<*>, Any?> {
+        val args = getTasks.parameterTypes.map<Class<*>, Any?> {
             when (it) {
                 Int::class.javaPrimitiveType -> if (ints++ == 0) 100 else -1
                 Boolean::class.javaPrimitiveType -> false
                 else -> null
             }
         }
-        val list = get.invoke(tasksService, *args.toTypedArray()) as List<*>
-        list.mapNotNull { it?.let(::describe)?.line() }.toTypedArray()
+        val list = getTasks.invoke(tasksService, *args.toTypedArray()) as List<*>
+        val described = list.mapNotNull { it?.let(::describe)?.line() }
+        // Un Android con altri nomi per i campi: nessun task leggibile non vuol dire nessuna finestra.
+        check(list.isEmpty() || described.isNotEmpty()) { "Nessun task leggibile su ${list.size}" }
+        described.toTypedArray()
     }
 
     /**
@@ -66,7 +75,9 @@ class ShellService : IShellWindows.Stub() {
         )
     }
 
-    private fun find(type: Class<*>, name: String): java.lang.reflect.Field {
+    private fun find(type: Class<*>, name: String): Field = fields.getOrPut(type to name) { search(type, name) }
+
+    private fun search(type: Class<*>, name: String): Field {
         var current: Class<*>? = type
         while (current != null) {
             runCatching { return current.getDeclaredField(name).apply { isAccessible = true } }

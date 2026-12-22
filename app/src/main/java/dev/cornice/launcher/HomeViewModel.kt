@@ -203,6 +203,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         drawerOpen = false
         settingsOpen = false
         query = ""
+        if (wallpapers.open) wallpaperRepository.forgetThumbnails()
         wallpapers = wallpapers.copy(open = false, failed = false, configMessage = null)
     }
 
@@ -318,7 +319,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** I posti fissi, sotto l'altezza dove Android lascia salire le finestre. */
-    private fun tilesOf(frame: Frame) = frame.below(floor).fixed
+    private fun tilesOf(frame: Frame): List<Tile> {
+        val area = frame.below(floor)
+        val count = allShown().size
+        // Con Shizuku fermato a workspace pieno le app sono quattro, e i posti fissi solo tre.
+        return if (count > FIXED_TILES) area.arrange(count) else area.fixed
+    }
 
     /**
      * Riporta davanti tutte le app del workspace. Con Shizuku le app degli altri workspace si chiudono e quelle
@@ -328,6 +334,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun goToWorkspace(index: Int, frame: Frame, raise: () -> Unit) {
         useFrame(frame)
+        // Le finestre coprirebbero un pannello rimasto aperto, che poi sembrerebbe non aprirsi più.
+        shut()
         parking = Parking()
         if (Shell.active) {
             keepWorkspaces(workspaces.go(index))
@@ -472,12 +480,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun removeFromWorkspace(app: AppEntry) {
         unlockSizes(listOfNotNull(bound[app.key]))
         keepWorkspaces(workspaces.close(app.key))
-        // La finestra resta aperta, ma il suo posto va alle altre.
-        if (Shell.active) frame?.let { viewModelScope.launch { shellTasks()?.let { tasks -> tidy(it, tasks) } } }
+        waiting = waiting - app.key
+        // La finestra resta aperta, ma il suo posto va alle altre. Una fila in corso lo fa da sé, alla fine.
+        val frame = frame ?: return
+        if (!Shell.active || launching?.isActive == true) return
+        launching = viewModelScope.launch { shellTasks()?.let { tidy(frame, it) } }
     }
 
     fun clearWorkspace(index: Int) {
         unlockSizes(workspaces.apps[index].mapNotNull { bound[it] })
+        waiting = waiting - workspaces.apps[index].toSet()
         keepWorkspaces(workspaces.clear(index))
     }
 
@@ -563,40 +575,38 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
      * spostano prima, così la nuova trova libero il suo posto e non viene spinta di lato.
      */
     private fun launchWithShell(app: AppEntry, frame: Frame) {
+        // Un'altra app scelta un attimo prima, o un workspace che si stava riaprendo, non si perdono.
+        val pending = waiting - app.key
         stopLaunching()
+        waiting = pending + app.key
         launching = viewModelScope.launch {
+            val installed = apps.mapTo(HashSet()) { it.key }
             val tasks = shellTasks()
             if (tasks == null) {
                 // Shizuku si è fermato proprio ora: come senza.
-                keepWorkspaces(workspaces.only(apps.mapTo(HashSet()) { it.key }).open(app.key, FIXED_TILES))
-                openWindows(emptySet(), frame.fixed, chosen = app.key)
+                keepWorkspaces((pending + app.key).fold(workspaces.only(installed)) { all, key -> all.open(key, FIXED_TILES) })
+                openWindows(pending, tilesOf(frame), chosen = app.key)
                 return@launch
             }
             relink(tasks)
             val window = bound[app.key] ?: taskFor(app.key, tasks, bound.values)?.id
             val before = workspaces.shown.filterNotNull()
-            keepWorkspaces(workspaces.only(apps.mapTo(HashSet()) { it.key }).open(app.key))
+            keepWorkspaces((pending + app.key).fold(workspaces.only(installed)) { all, key -> all.open(key) })
+            val shown = allShown()
             // Un workspace pieno lascia fuori l'ultima app: la sua finestra si chiude.
-            closeApps(before - workspaces.shown.filterNotNull().toSet())
+            closeApps(before + workspaces.apps.flatten() - shown)
             minimised = false
-            val shown = workspaces.shown.filterNotNull()
             bound = bound.filterKeys { it in shown } + listOfNotNull(window?.let { app.key to it })
             val (order, tiles) = shownTiles(frame)
-            for ((id, tile) in moves(order - app.key, tiles.filterIndexed { i, _ -> order[i] != app.key }, bound, tasks)) {
-                place(id, tile)
-            }
-            if (withTimeoutOrNull(OUT_OF_VIEW_MS) { inView.first { it } } == null) return@launch
-            delay(lastLaunch + WINDOW_PAUSE_MS - SystemClock.uptimeMillis())
-            lastLaunch = SystemClock.uptimeMillis()
-            Log.i(Shell.TAG, "Avvio ${app.label} in ${order.indexOf(app.key) + 1} di ${order.size}")
-            repository.launch(app, FreeWindows.options(tiles[order.indexOf(app.key)]))
-            settle()
+            val (starting, open) = order.zip(tiles).partition { (key, _) -> key in waiting }
+            for ((id, tile) in moves(open.map { it.first }, open.map { it.second }, bound, tasks)) place(id, tile)
+            if (launchInTurn(starting.sortedBy { (key, _) -> key == app.key })) settle()
         }
     }
 
     /**
-     * Con Shizuku: chiude le app degli altri workspace, poi riporta davanti quelle di questo, una alla volta, e le
-     * mette nei loro riquadri. Quelle chiuse ripartono da capo, già nel loro posto.
+     * Con Shizuku: chiude le app degli altri workspace, poi avvia quelle di questo che non hanno già una finestra
+     * in vista, ognuna nel suo riquadro.
      */
     private fun arrangeWithShell(frame: Frame) {
         stopLaunching()
@@ -604,21 +614,38 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val (order, tiles) = shownTiles(frame)
         waiting = order.toSet()
         launching = viewModelScope.launch {
-            val others = workspaces.apps.flatten() - order.toSet()
-            closeApps(others)
-            for ((key, tile) in order.zip(tiles)) {
-                delay(lastLaunch + WINDOW_PAUSE_MS - SystemClock.uptimeMillis())
-                if (withTimeoutOrNull(OUT_OF_VIEW_MS) { inView.first { it } } == null) break
-                waiting = waiting - key
-                if (key !in workspaces.shown) continue
-                val app = apps.find { it.key == key } ?: continue
-                lastLaunch = SystemClock.uptimeMillis()
-                Log.i(Shell.TAG, "Riporto ${app.label}")
-                repository.launch(app, FreeWindows.options(tile))
-            }
-            waiting = emptySet()
-            settle()
+            closeApps(workspaces.apps.flatten() - order.toSet())
+            val tasks = shellTasks().orEmpty()
+            bound = link(order, bound, tasks).bound
+            val inPlace = tasks.filter { it.free && it.visible }.mapTo(HashSet()) { it.id }
+            val (open, starting) = order.zip(tiles).partition { (key, _) -> bound[key] in inPlace }
+            waiting = waiting - open.mapTo(HashSet()) { it.first }
+            for ((id, tile) in moves(open.map { it.first }, open.map { it.second }, bound, tasks)) place(id, tile)
+            if (launchInTurn(starting)) settle()
         }
+    }
+
+    /**
+     * Avvia le app una alla volta, ognuna nel suo riquadro: la prima subito, se non c'è una finestra ancora in
+     * movimento. Falso se la Home non è più in vista, e allora il resto non si apre.
+     */
+    private suspend fun launchInTurn(items: List<Pair<String, Tile>>): Boolean {
+        for ((key, tile) in items) {
+            delay(lastLaunch + WINDOW_PAUSE_MS - SystemClock.uptimeMillis())
+            if (withTimeoutOrNull(OUT_OF_VIEW_MS) { inView.first { it } } == null) {
+                waiting = emptySet()
+                return false
+            }
+            waiting = waiting - key
+            // Tolta dal workspace mentre era in fila.
+            if (key !in workspaces.shown) continue
+            val app = apps.find { it.key == key } ?: continue
+            lastLaunch = SystemClock.uptimeMillis()
+            Log.i(Shell.TAG, "Avvio ${app.label} in ${tile.left},${tile.top},${tile.right},${tile.bottom}")
+            repository.launch(app, FreeWindows.options(tile))
+        }
+        waiting = emptySet()
+        return true
     }
 
     /**
@@ -662,10 +689,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private fun relink(tasks: List<ShellTask>): Boolean {
         val links = link(workspaces.shown.filterNotNull(), bound, tasks)
         bound = links.bound
-        if (links.closed.isEmpty()) return false
-        Log.i(Shell.TAG, "Finestre chiuse: ${links.closed.joinToString()}")
+        // Quelle ancora in fila non hanno una finestra perché Cornice non le ha avviate.
+        val closed = links.closed - waiting
+        if (closed.isEmpty()) return false
+        Log.i(Shell.TAG, "Finestre chiuse: ${closed.joinToString()}")
         val before = workspaces.shown
-        keepWorkspaces(links.closed.fold(workspaces) { all, key -> all.close(key) })
+        keepWorkspaces(closed.fold(workspaces) { all, key -> all.close(key) })
         return workspaces.shown != before
     }
 
@@ -679,6 +708,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             if (!Shell.active) fresh = true
             // One UI sta ancora cambiando la barra alle finestre: misurate ora, direbbero il limite di prima.
             if (SystemClock.uptimeMillis() - captionChanged < CAPTION_MS) continue
+            // Senza la Home in vista le finestre non si vedono: si guardano al ritorno.
+            if (!inView.value) continue
             // Con le finestre tolte di mezzo mancano tutte, ma non le ha chiuse l'utente.
             if (!Shell.active || parking.parked || launching?.isActive == true || workspaces.shown.all { it == null }) continue
             val tasks = shellTasks() ?: continue
@@ -692,14 +723,21 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             }
             lockSizes(tasks)
             resting.keys.retainAll(tasks.mapTo(HashSet()) { it.id })
-            frame?.let { frame ->
-                if (changed || fresh) return@let tidy(frame, tasks)
+            if (launching?.isActive == true) continue
+            val frame = frame ?: continue
+            val before = seen
+            val everything = changed || fresh
+            // Come una fila: un avvio chiesto intanto la interrompe, e non si spostano finestre in due.
+            val correcting = viewModelScope.launch {
+                if (everything) return@launch tidy(frame, tasks)
                 val (order, tiles) = shownTiles(frame)
-                for ((id, tile) in strayed(moves(order, tiles, bound, tasks), tasks, seen, resting)) {
+                for ((id, tile) in strayed(moves(order, tiles, bound, tasks), tasks, before, resting)) {
                     Log.i(Shell.TAG, "Task $id spostato a mano: torna al suo posto")
                     place(id, tile)
                 }
             }
+            launching = correcting
+            correcting.join()
             seen = tasks.associate { it.id to it.bounds }
             fresh = false
         }
@@ -721,26 +759,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         reopenIfBack()
     }
 
-    /** Avvia le finestre una alla volta: la prima subito, se non ce n'è un'altra ancora in movimento. */
+    /** Senza poter spostare le finestre aperte: avvia le app [keys], e per ultima [chosen], nei posti [tiles]. */
     private fun openWindows(keys: Set<String>, tiles: List<Tile>, chosen: String? = null) {
         stopLaunching()
         minimised = false
-        val queue = workspaces.launches(keys, chosen)
+        val queue = workspaces.launches(keys, chosen).map { (key, slot) -> key to tiles.getOrElse(slot) { tiles.last() } }
         waiting = queue.mapTo(HashSet()) { it.first }
         launching = viewModelScope.launch {
             awaitHome()
-            for ((key, slot) in queue) {
-                delay(lastLaunch + WINDOW_PAUSE_MS - SystemClock.uptimeMillis())
-                if (withTimeoutOrNull(OUT_OF_VIEW_MS) { inView.first { it } } == null) break
-                waiting = waiting - key
-                // Tolta dal workspace mentre era in fila.
-                if (key !in workspaces.shown) continue
-                val app = apps.find { it.key == key } ?: continue
-                lastLaunch = SystemClock.uptimeMillis()
-                Log.i(HomeKey.TAG, "Avvio ${app.label} nel posto $slot")
-                repository.launch(app, FreeWindows.options(tiles.getOrElse(slot) { tiles.last() }))
-            }
-            waiting = emptySet()
+            launchInTurn(queue)
         }
     }
 
