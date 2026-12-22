@@ -2,6 +2,14 @@
 
 What changed in each published version. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Fixed
+
+- Without Shizuku, closing the settings or the panel opened every app of the workspace again, even the
+  ones you had closed. Their windows now stay minimised until you tap the workspace's dot. With Shizuku
+  the apps come back as before, without the ones you closed.
+
 ## 0.6.0
 
 ### Added

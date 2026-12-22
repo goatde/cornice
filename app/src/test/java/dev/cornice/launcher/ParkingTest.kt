@@ -38,4 +38,9 @@ class ParkingTest {
 
     @Test fun `le impostazioni aperte dopo il pannello non perdono l'attesa`() =
         assertTrue(Parking().forPanel().forSettings().waitingPanel)
+
+    @Test fun `dalle impostazioni al pannello si ricorda chi ha chiuso le finestre`() {
+        assertTrue(Parking(parked = true, closed = true).forPanel().panelSeen().closed)
+        assertFalse(Parking().forSettings().forPanel().closed)
+    }
 }

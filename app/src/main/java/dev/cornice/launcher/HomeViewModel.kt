@@ -118,6 +118,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private var frame by mutableStateOf<Frame?>(null)
     /** Le finestre tolte di mezzo per un pannello di Cornice. */
     private var parking by mutableStateOf(Parking())
+    /** Le finestre ridotte per un pannello e non riaperte: attorno non c'è niente, la cornice è quella di sempre. */
+    private var minimised by mutableStateOf(false)
     private val tilingPrefs = application.getSharedPreferences("tiling", Context.MODE_PRIVATE)
     private val canTile = FreeWindows.supported(application)
     private val power = application.getSystemService(PowerManager::class.java)
@@ -154,7 +156,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
      * davvero le finestre. Null senza finestre, e allora la cornice è quella di sempre.
      */
     val windowHole: Tile?
-        get() = frame?.takeIf { !parking.parked && workspaces.shown.any { it != null } }?.below(floor)?.hole
+        get() = frame?.takeIf { !parking.parked && !minimised && workspaces.shown.any { it != null } }?.below(floor)?.hole
 
     val workspaceApps: List<List<AppEntry>>
         get() = apps.associateBy { it.key }.let { byKey -> workspaces.apps.map { it.mapNotNull(byKey::get) } }
@@ -284,9 +286,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun launchTiled(app: AppEntry, frame: Frame) {
         useFrame(frame)
         shut()
-        if (parking.parked) {
-            // Le altre app del workspace erano tolte di mezzo: tornano insieme a quella scelta.
-            parking = Parking()
+        val closed = parking.closed
+        parking = Parking()
+        if (closed) {
+            // Le altre app del workspace le aveva chiuse Cornice: tornano insieme a quella scelta.
             keepWorkspaces(workspaces.only(apps.mapTo(HashSet()) { it.key }).open(app.key))
             if (Shell.active) arrangeWithShell(frame) else openWindows(allShown(), tilesOf(frame), chosen = app.key)
             return
@@ -352,7 +355,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             else -> return false
         }
         stopLaunching()
-        parking = next
+        parking = next.copy(closed = Shell.active)
         launching = viewModelScope.launch {
             try {
                 hide()
@@ -382,12 +385,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             // Aperto da solo (risveglio, sensore): lo si vede solo se le finestre si chiudono. Il tasto Home no,
             // porterebbe la Home sopra il pannello.
             stopLaunching()
-            parking = Parking(parked = true)
+            parking = Parking(parked = true, closed = true)
             launching = viewModelScope.launch { closeShown() }
         }
     }
 
-    /** Riapre le finestre tolte di mezzo, se l'utente è tornato alla Home. */
+    /**
+     * Riapre le finestre tolte di mezzo, se l'utente è tornato alla Home. Quelle solo ridotte può averle già chiuse
+     * l'utente: con Shizuku si guarda quali ci sono ancora, senza restano ridotte e tornano toccando il pallino.
+     */
     private fun reopenIfBack() {
         val home = HomeView(
             front = inView.value && onTop.value,
@@ -396,11 +402,23 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             homePanels = settingsOpen || wallpapers.open,
         )
         if (!parking.reopen(home)) return
+        val closed = parking.closed
         parking = Parking()
         val frame = frame ?: return
         if (!tilingOn()) return
+        if (!closed && !Shell.active) {
+            Log.i(HomeKey.TAG, "Finestre ridotte: tornano toccando il pallino")
+            minimised = true
+            return
+        }
         Log.i(HomeKey.TAG, "Riapro il workspace ${workspaces.current + 1}")
-        if (Shell.active) arrangeWithShell(frame) else openWindows(allShown(), tilesOf(frame))
+        if (!Shell.active) return openWindows(allShown(), tilesOf(frame))
+        if (closed) return arrangeWithShell(frame)
+        stopLaunching()
+        launching = viewModelScope.launch {
+            shellTasks()?.let(::relink)
+            arrangeWithShell(frame)
+        }
     }
 
     /** Il tasto Home, con il servizio di accessibilità. */
@@ -522,6 +540,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             keepWorkspaces(workspaces.only(apps.mapTo(HashSet()) { it.key }).open(app.key))
             // Un workspace pieno lascia fuori l'ultima app: la sua finestra si chiude.
             closeApps(before - workspaces.shown.filterNotNull().toSet())
+            minimised = false
             val shown = workspaces.shown.filterNotNull()
             bound = bound.filterKeys { it in shown } + listOfNotNull(window?.let { app.key to it })
             val (order, tiles) = shownTiles(frame)
@@ -543,6 +562,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun arrangeWithShell(frame: Frame) {
         stopLaunching()
+        minimised = false
         val (order, tiles) = shownTiles(frame)
         waiting = order.toSet()
         launching = viewModelScope.launch {
@@ -622,7 +642,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             val tasks = shellTasks() ?: continue
             // Una fila partita durante la lettura ha la precedenza.
             if (launching?.isActive == true || parking.parked) continue
-            if (relink(tasks) || fresh) frame?.let { tidy(it, tasks) }
+            val changed = relink(tasks)
+            if (minimised) {
+                // Riaperte a mano dalla loro bolla: da qui si seguono come le altre.
+                if (tasks.none { it.visible && it.id in bound.values }) continue
+                minimised = false
+            }
+            if (changed || fresh) frame?.let { tidy(it, tasks) }
             fresh = false
         }
     }
@@ -646,6 +672,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     /** Avvia le finestre una alla volta: la prima subito, se non ce n'è un'altra ancora in movimento. */
     private fun openWindows(keys: Set<String>, tiles: List<Tile>, chosen: String? = null) {
         stopLaunching()
+        minimised = false
         val queue = workspaces.launches(keys, chosen)
         waiting = queue.mapTo(HashSet()) { it.first }
         launching = viewModelScope.launch {
