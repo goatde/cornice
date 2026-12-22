@@ -1,0 +1,50 @@
+name: Problem or tablet report
+description: Something does not work, or you tried Cornice on a tablet and want to say how it went.
+body:
+  - type: input
+    id: tablet
+    attributes:
+      label: Tablet
+      placeholder: Galaxy Tab A8 (SM-X200)
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Android version and brand interface
+      placeholder: Android 14, One UI 6.1
+    validations:
+      required: true
+  - type: input
+    id: cornice
+    attributes:
+      label: Cornice version
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part
+      multiple: true
+      options:
+        - Home screen and widgets
+        - Study
+        - Dashboard and camera
+        - Tiling without Shizuku
+        - Tiling with Shizuku
+        - Settings and backup
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: For a problem, say what you did, what you expected and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Screenshots or a recording
+      description: They are public. Check that they show no email address, message or appointment.

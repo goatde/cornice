@@ -44,7 +44,9 @@ on the Android 16 emulator.
 
 ![Opening three apps: the windows make room for each other](docs/tiling.gif)
 
-Tiling is off by default and needs a tablet with free-form windows. Expect rough edges.
+Tiling is off by default and needs a tablet with free-form windows. It has been tried on a real tablet
+only with One UI 6.1. Every brand handles windows in its own way, so on others the tiles may be out of
+place or open full screen. If you try it, [say how it went](../../issues/new/choose).
 
 ## Install
 
