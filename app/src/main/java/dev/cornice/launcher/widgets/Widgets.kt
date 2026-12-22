@@ -231,22 +231,29 @@ class WidgetView(context: Context) : AppWidgetHostView(context) {
         onLongPress?.invoke()
     }
 
-    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
-        // Un gesto nuovo riparte da zero, anche se la fine di quello prima è andata al widget.
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) longPressed = false
-        if (longPressed) return true
+    /**
+     * Il gesto si segue da qui e non si rifiuta mai: su una zona vuota nessuno lo prenderebbe, Android
+     * smetterebbe di mandarlo e un tocco breve, senza la sua fine, sembrerebbe una pressione lunga.
+     */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                // Un gesto nuovo riparte da zero, anche se la fine di quello prima è andata al widget.
+                longPressed = false
                 downX = event.x
                 downY = event.y
+                removeCallbacks(trigger)
                 postDelayed(trigger, ViewConfiguration.getLongPressTimeout().toLong())
             }
             MotionEvent.ACTION_MOVE ->
                 if (hypot(event.x - downX, event.y - downY) > slop) removeCallbacks(trigger)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> removeCallbacks(trigger)
         }
-        return false
+        super.dispatchTouchEvent(event)
+        return true
     }
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean = longPressed
 
     /** Dopo la pressione lunga il gesto è nostro: il widget riceve solo l'annullamento. */
     override fun onTouchEvent(event: MotionEvent): Boolean {

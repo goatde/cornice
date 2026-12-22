@@ -28,6 +28,7 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 
 ### Fixed
 
+- A short tap, or a swipe, on an empty part of a widget no longer opens its menu.
 - The panel no longer stutters the first time you reach a page: its widgets load one at a time while it is
   still, stay ready while it is open, and the camera starts after them.
 - With Shizuku, an app closed just before switching workspace no longer starts again when you come back.
