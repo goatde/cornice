@@ -52,7 +52,7 @@ Requires Android 14 or later. Download the APK from [Releases](../../releases) a
 tablet, or install it from a computer:
 
 ```
-adb install Cornice-0.6.0.apk
+adb install Cornice-1.0.0.apk
 ```
 
 Then press Home, choose Cornice and tap "Always". Keep your previous launcher installed: it usually
@@ -63,6 +63,7 @@ If something does not behave, look at the [questions and answers](docs/FAQ.md).
 ## Privacy
 
 - The app has no internet permission.
+- Only the dashboard uses the camera, and keeps it closed most of the time while the screen is on.
 - Camera frames stay in memory only while they are analysed. They are never saved.
 - Face detection uses Google's ML Kit, which runs on the device but is not open source.
 - Cornice reads only the wallpaper folder you choose, not all your photos.

@@ -2,7 +2,7 @@
 
 What changed in each published version. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 1.0.0
 
 ### Added
 
