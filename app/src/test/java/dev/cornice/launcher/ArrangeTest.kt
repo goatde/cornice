@@ -11,6 +11,7 @@ import dev.cornice.launcher.tiling.Tile
 import dev.cornice.launcher.tiling.arrange
 import dev.cornice.launcher.tiling.link
 import dev.cornice.launcher.tiling.moves
+import dev.cornice.launcher.tiling.orphans
 import dev.cornice.launcher.tiling.Shift
 import dev.cornice.launcher.tiling.taskFor
 import dev.cornice.launcher.tiling.windowsOf
@@ -67,14 +68,34 @@ class ArrangeTest {
     @Test fun `nessuna app, nessun riquadro`() = assertEquals(emptyList<Tile>(), arrange(area, gap, 0))
 
     @Test fun `la riga della shell va e torna uguale`() {
-        val one = ShellTask(42, FREEFORM, false, Tile(1, 2, 3, 4), "com.a/com.a.Main")
+        val one = ShellTask(42, FREEFORM, false, Tile(1, 2, 3, 4), "com.a/com.a.Main", active = 9, locked = true)
         assertEquals(one, ShellTask.parse(one.line()))
     }
 
+    @Test fun `dopo un riavvio Cornice ritrova solo le sue finestre, ognuna nel riquadro più vicino`() {
+        val (left, top, bottom) = arrange(area, gap, 3)
+        fun Tile.moved(by: Int) = Tile(this.left + by, this.top + by, this.right + by, this.bottom + by)
+        val mine = listOf(
+            task(1, "b/b.Main", bottom.moved(40)).copy(locked = true),
+            task(2, "a/a.Other", left.moved(-30)).copy(locked = true),
+            task(3, "c/c.Main", top).copy(locked = true),
+        )
+        val others = listOf(
+            task(4, "d/d.Main", top),
+            task(5, "e/e.Main", top).copy(locked = true, visible = false),
+            task(6, "f/f.Main", top, mode = 1).copy(locked = true),
+            task(7, "removed/x.Main", top).copy(locked = true),
+        )
+        val installed = listOf("a/a.Main", "b/b.Main", "c/c.Main", "d/d.Main", "e/e.Main", "f/f.Main")
+        val frame = Frame(area, gap)
+        assertEquals(listOf("a/a.Main" to 2, "c/c.Main" to 3, "b/b.Main" to 1), orphans(mine + others, installed, frame))
+        assertEquals(emptyList<Any>(), orphans(others, installed, frame))
+    }
+
     @Test fun `una riga storta non diventa un task`() {
-        assertNull(ShellTask.parse("42|5|1|1,2,3|0|com.a/com.a.Main"))
-        assertNull(ShellTask.parse("x|5|1|1,2,3,4|0|com.a/com.a.Main"))
-        assertNull(ShellTask.parse("42|5|1|1,2,3,4|0|senza-barra"))
+        assertNull(ShellTask.parse("42|5|1|1,2,3|0|0|com.a/com.a.Main"))
+        assertNull(ShellTask.parse("x|5|1|1,2,3,4|0|0|com.a/com.a.Main"))
+        assertNull(ShellTask.parse("42|5|1|1,2,3,4|0|0|senza-barra"))
     }
 
     @Test fun `il task giusto, stesso componente poi finestra libera poi il più nuovo`() {

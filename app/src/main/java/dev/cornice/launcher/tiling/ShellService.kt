@@ -83,6 +83,7 @@ class ShellService : IShellWindows.Stub() {
             bounds = Tile(bounds.left, bounds.top, bounds.right, bounds.bottom),
             component = component.flattenToString(),
             active = field("lastActiveTime") as? Long ?: 0,
+            locked = field("resizeMode") as? Int == RESIZE_MODE_UNRESIZEABLE,
         )
     }
 

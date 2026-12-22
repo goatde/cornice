@@ -35,11 +35,13 @@ import dev.cornice.launcher.tiling.Parking
 import dev.cornice.launcher.tiling.Shell
 import dev.cornice.launcher.tiling.ShellTask
 import dev.cornice.launcher.tiling.Shift
+import dev.cornice.launcher.tiling.TILES
 import dev.cornice.launcher.tiling.Tile
 import dev.cornice.launcher.tiling.Workspaces
 import dev.cornice.launcher.tiling.floorOf
 import dev.cornice.launcher.tiling.link
 import dev.cornice.launcher.tiling.moves
+import dev.cornice.launcher.tiling.orphans
 import dev.cornice.launcher.tiling.strayed
 import dev.cornice.launcher.tiling.taskFor
 import dev.cornice.launcher.tiling.windowsOf
@@ -115,6 +117,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val hidden = HashMap<Int, HiddenTask>()
     /** L'ultimo riquadro che Cornice ha dato a ogni finestra, e dove è finita davvero. */
     private val resting = HashMap<Int, Pair<Tile, Tile>>()
+    /** Cornice è appena partita, o ci sono ancora sue finestre di prima ridotte a bolla. */
+    private var recovering = true
     /** I task che l'utente non può ridimensionare trascinando i bordi. */
     private val locked = HashSet<Int>()
     /** Lo scarto di One UI sui ridimensionamenti, visto in questa sessione. */
@@ -545,6 +549,25 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Android può riavviare Cornice (un aggiornamento, la memoria finita) con le sue finestre ancora aperte: tornano
+     * nel workspace in vista. Quelle ridotte a bolla si aspettano, finché l'utente le riapre; le app chiuse non
+     * tornano. Vero se ne ha trovate.
+     */
+    private fun recover(tasks: List<ShellTask>, frame: Frame): Boolean {
+        if (!recovering || apps.isEmpty()) return false
+        val lost = tasks.filter { it.free && it.locked && it.id !in bound.values && it.id !in hidden }
+        recovering = lost.any { !it.visible }
+        val placed = workspaces.apps.flatten().mapTo(HashSet()) { it.substringBefore('/') }
+        val candidates = apps.map { it.key }.filter { it.substringBefore('/') !in placed }
+        val windows = orphans(lost, candidates, frame).take(TILES - allShown().size)
+        if (windows.isEmpty()) return false
+        Log.i(Shell.TAG, "Finestre ritrovate: ${windows.joinToString { it.first }}")
+        bound = bound + windows
+        keepWorkspaces(windows.fold(workspaces) { all, (key, _) -> all.append(key) })
+        return true
+    }
+
     /** App tolte da un workspace: una finestra nascosta non la rivedrebbe più nessuno, e si chiude. */
     private fun letGo(keys: Collection<String>) {
         val (unseen, open) = keys.mapNotNull { bound[it] }.partition(hidden::containsKey)
@@ -629,6 +652,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 openWindows(pending, tilesOf(frame), chosen = app.key)
                 return@launch
             }
+            recover(tasks, frame)
             relink(tasks)
             val window = bound[app.key] ?: taskFor(app.key, tasks, bound.values)?.id
             val before = workspaces.shown.filterNotNull()
@@ -779,13 +803,13 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             if (parking.parked || launching?.isActive == true) continue
             // Senza la Home in vista le finestre non si vedono, e si guardano al ritorno: restano quelle nascoste,
             // che l'utente può aprire da una notifica.
-            val watching = inView.value && workspaces.shown.any { it != null }
+            val watching = inView.value && (recovering || workspaces.shown.any { it != null })
             if (!watching && hidden.isEmpty()) continue
             val tasks = shellTasks() ?: continue
             // Una fila partita durante la lettura ha la precedenza.
             if (launching?.isActive == true || parking.parked) continue
             if (showOpened(tasks) || !watching) continue
-            val changed = relink(tasks)
+            val changed = frame?.let { recover(tasks, it) } == true || relink(tasks)
             if (minimised) {
                 // Riaperte a mano dalla loro bolla: da qui si seguono come le altre.
                 if (tasks.none { it.visible && it.id in bound.values }) continue

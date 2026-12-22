@@ -43,26 +43,29 @@ data class ShellTask(
     val component: String,
     /** L'ultima volta che è stato davanti, sull'orologio di Android. */
     val active: Long = 0,
+    /** Non si trascina dai bordi: di solito l'ha bloccata Cornice, e il blocco resta anche se Cornice si riavvia. */
+    val locked: Boolean = false,
 ) {
     val packageName: String get() = component.substringBefore('/')
     val free: Boolean get() = mode == FREEFORM
 
-    fun line() = "$id|$mode|${if (visible) 1 else 0}|${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}|$active|$component"
+    fun line() = "$id|$mode|${if (visible) 1 else 0}|${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}|$active|${if (locked) 1 else 0}|$component"
 
     companion object {
         /** Null se la riga non torna: meglio un task in meno che uno sbagliato. */
         fun parse(line: String): ShellTask? {
-            val parts = line.split('|', limit = 6)
-            if (parts.size != 6) return null
+            val parts = line.split('|', limit = 7)
+            if (parts.size != 7) return null
             val edges = parts[3].split(',').mapNotNull(String::toIntOrNull)
-            if (edges.size != 4 || '/' !in parts[5]) return null
+            if (edges.size != 4 || '/' !in parts[6]) return null
             return ShellTask(
                 id = parts[0].toIntOrNull() ?: return null,
                 mode = parts[1].toIntOrNull() ?: return null,
                 visible = parts[2] == "1",
                 bounds = Tile(edges[0], edges[1], edges[2], edges[3]),
-                component = parts[5],
+                component = parts[6],
                 active = parts[4].toLongOrNull() ?: return null,
+                locked = parts[5] == "1",
             )
         }
     }
@@ -96,6 +99,26 @@ fun link(apps: List<String>, bound: Map<String, Int>, tasks: List<ShellTask>): L
     }
     return Links(links, closed)
 }
+
+/**
+ * Le finestre che Cornice aveva nei riquadri prima di riavviarsi, con la loro app: libere, in vista e ancora bloccate.
+ * Quelle aperte a mano non sono bloccate, e restano dell'utente. In ordine di riquadro: ognuna va in quello più vicino.
+ */
+fun orphans(tasks: List<ShellTask>, installed: Collection<String>, frame: Frame): List<Pair<String, Int>> {
+    val found = LinkedHashMap<String, ShellTask>()
+    for (task in tasks.filter { it.free && it.visible && it.locked }.sortedByDescending { it.active }) {
+        val key = installed.find { it == task.component } ?: installed.find { it.substringBefore('/') == task.packageName } ?: continue
+        if (found.size < TILES) found.putIfAbsent(key, task)
+    }
+    return frame.arrange(found.size).map { tile ->
+        val (key, task) = found.minBy { (_, task) -> tile.distance(task.bounds) }
+        found -= key
+        key to task.id
+    }
+}
+
+/** Tra i centri, raddoppiata per restare negli interi. */
+private fun Tile.distance(other: Tile) = kotlin.math.abs(left + right - other.left - other.right) + kotlin.math.abs(top + bottom - other.top - other.bottom)
 
 /** Le finestre libere da spostare perché non stanno nel loro riquadro: [order] e [tiles] vanno di pari passo. */
 fun moves(order: List<String>, tiles: List<Tile>, bound: Map<String, Int>, tasks: List<ShellTask>): List<Pair<Int, Tile>> =
