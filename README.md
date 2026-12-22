@@ -42,6 +42,8 @@ on the Android 16 emulator.
 - **Optional [Shizuku](https://github.com/RikkaApps/Shizuku) support**: up to four apps, and tiles that
   rearrange by themselves when one opens or closes.
 
+![Opening three apps: the windows make room for each other](docs/tiling.gif)
+
 Tiling is off by default and needs a tablet with free-form windows. Expect rough edges.
 
 ## Install
