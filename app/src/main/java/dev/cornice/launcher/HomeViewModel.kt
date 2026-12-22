@@ -219,11 +219,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 WallpaperPalette.set(getApplication(), id, seeds)
             }
         }
-        wallpapers = wallpapers.copy(configMessage = "Home ripristinata.")
+        wallpapers = wallpapers.copy(configMessage = R.string.home_restored)
     }
 
     fun configUnreadable() {
-        wallpapers = wallpapers.copy(configMessage = "Questo file non è una configurazione di Cornice.")
+        wallpapers = wallpapers.copy(configMessage = R.string.config_unreadable)
     }
 
     fun toggleSettings() {

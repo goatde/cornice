@@ -32,7 +32,15 @@ class FocusTest {
     @Test fun formati() {
         assertEquals("25:00", formatRemaining(25 * min))
         assertEquals("0:01", formatRemaining(1))
-        assertEquals("1 h 15 min", formatMinutes(75))
-        assertEquals("2 h", formatMinutes(120))
+        val text = { format: Int, numbers: Array<Any> ->
+            when (format) {
+                R.string.duration_minutes -> "%d min"
+                R.string.duration_hours -> "%d h"
+                else -> "%d h %d min"
+            }.format(*numbers)
+        }
+        assertEquals("25 min", formatMinutes(25, text))
+        assertEquals("1 h 15 min", formatMinutes(75, text))
+        assertEquals("2 h", formatMinutes(120, text))
     }
 }

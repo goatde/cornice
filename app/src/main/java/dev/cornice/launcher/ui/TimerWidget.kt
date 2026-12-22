@@ -54,6 +54,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -62,7 +64,6 @@ import androidx.compose.ui.unit.sp
 import dev.cornice.launcher.R
 import dev.cornice.launcher.focus.FocusState
 import dev.cornice.launcher.focus.Phase
-import dev.cornice.launcher.focus.formatMinutes
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.ceil
@@ -198,7 +199,7 @@ fun TimerRing(now: Long, diameter: Dp, focus: FocusState, hollow: Float, modifie
             }
         }
         Text(
-            now.toLocalTime().show("HH:mm"),
+            now.toLocalTime().show("HH:mm", textLocale()),
             Modifier.alpha((1f - hollow * 2f).coerceAtLeast(0f)),
             style = digits(diameter),
             color = colors.onPrimaryContainer,
@@ -209,7 +210,7 @@ fun TimerRing(now: Long, diameter: Dp, focus: FocusState, hollow: Float, modifie
         ) {
             Text(formatRemaining(session.remaining(time)), style = digits(diameter), color = colors.onSurface)
             Text(
-                (if (session.phase == Phase.STUDY) "studio" else "pausa") + "  ·  " + now.toLocalTime().show("HH:mm"),
+                (if (session.phase == Phase.STUDY) stringResource(R.string.phase_study) else stringResource(R.string.phase_break)) + "  ·  " + now.toLocalTime().show("HH:mm", textLocale()),
                 style = TextStyle(fontSize = (diameter.value / 20f).sp, fontFeatureSettings = "tnum"),
                 color = colors.onSurfaceVariant,
             )
@@ -272,7 +273,7 @@ const val STOP_HEIGHT = 0.79f
 @Composable
 fun StopButton(onStop: () -> Unit, modifier: Modifier = Modifier) = FilledTonalButton(onStop, modifier) {
     Icon(painterResource(R.drawable.ic_stop), null, Modifier.size(18.dp))
-    Text("Ferma", Modifier.padding(start = 8.dp))
+    Text(stringResource(R.string.stop), Modifier.padding(start = 8.dp))
 }
 
 /** Il tasto dell'anello: resta fermo mentre le pagine scorrono, e occupa solo lo spazio che si vede. */
@@ -347,15 +348,15 @@ fun TimerControls(state: PanelState, onStart: (Phase, Int) -> Unit, modifier: Mo
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (tight) 4.dp else if (fill) 8.dp else 14.dp),
         ) {
-            if (!tight) Text("Studio", style = MaterialTheme.typography.headlineMedium)
-            Button(onClick = { start(Phase.STUDY, 50) }, Modifier.fillMaxWidth()) { Text("50 minuti") }
-            FilledTonalButton(onClick = { start(Phase.STUDY, 25) }, Modifier.fillMaxWidth()) { Text("25 minuti") }
-            FilledTonalButton(onClick = { start(Phase.BREAK, 10) }, Modifier.fillMaxWidth()) { Text("Pausa da 10") }
+            if (!tight) Text(stringResource(R.string.study), style = MaterialTheme.typography.headlineMedium)
+            Button(onClick = { start(Phase.STUDY, 50) }, Modifier.fillMaxWidth()) { Text(pluralStringResource(R.plurals.minutes, 50, 50)) }
+            FilledTonalButton(onClick = { start(Phase.STUDY, 25) }, Modifier.fillMaxWidth()) { Text(pluralStringResource(R.plurals.minutes, 25, 25)) }
+            FilledTonalButton(onClick = { start(Phase.BREAK, 10) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.start_break, 10)) }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val style = MaterialTheme.typography.bodyLarge
                 val muted = MaterialTheme.colorScheme.onSurfaceVariant
-                Text("Oggi: ${formatMinutes(state.todayMinutes)}", style = style, color = muted)
-                if (!tight) Text("Ultimi 7 giorni: ${formatMinutes(state.weekMinutes)}", style = style, color = muted)
+                Text(stringResource(R.string.today_total, minutesText(state.todayMinutes)), style = style, color = muted)
+                if (!tight) Text(stringResource(R.string.week_total, minutesText(state.weekMinutes)), style = style, color = muted)
             }
         }
     }

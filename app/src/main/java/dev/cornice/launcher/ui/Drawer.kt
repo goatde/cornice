@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,12 +81,12 @@ fun Drawer(
                 value = query,
                 onValueChange = onQuery,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Cerca un'app") },
+                placeholder = { Text(stringResource(R.string.search_apps)) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
                         IconButton(onClick = { onQuery("") }) {
-                            Icon(painterResource(R.drawable.ic_close), contentDescription = "Cancella")
+                            Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.clear_search))
                         }
                     }
                 },
@@ -103,7 +104,7 @@ fun Drawer(
 
             if (results.isEmpty() && query.isNotEmpty()) {
                 Text(
-                    "Nessuna app per “$query”",
+                    stringResource(R.string.no_apps_for, query),
                     modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -137,7 +138,7 @@ fun Dock(apps: List<AppEntry>, actions: AppActions, onApps: () -> Unit, modifier
         ) {
             if (apps.isEmpty()) {
                 Text(
-                    "Apri le app e tieni premuto per aggiungerle qui",
+                    stringResource(R.string.empty_dock),
                     modifier = Modifier
                         .clip(CircleShape)
                         .tappable(onClick = onApps)
@@ -215,14 +216,14 @@ private fun AppTile(
         ) {
             ReportMenuFocus()
             DropdownMenuItem(
-                text = { Text(if (pinned) "Togli dal dock" else "Metti nel dock") },
+                text = { Text(if (pinned) stringResource(R.string.remove_from_dock) else stringResource(R.string.add_to_dock)) },
                 onClick = {
                     menu = false
                     actions.toggleDock(app)
                 },
             )
             DropdownMenuItem(
-                text = { Text("Info app") },
+                text = { Text(stringResource(R.string.app_info)) },
                 onClick = {
                     menu = false
                     actions.details(app)

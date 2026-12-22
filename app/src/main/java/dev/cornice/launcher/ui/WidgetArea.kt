@@ -70,6 +70,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -330,20 +331,20 @@ private fun BoxScope.HostedWidget(
             shape = RoundedCornerShape(20.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         ) {
-            DropdownMenuItem(text = { Text("Sposta e ridimensiona") }, onClick = {
+            DropdownMenuItem(text = { Text(stringResource(R.string.move_and_resize)) }, onClick = {
                 menu = false
                 onEdit(true)
             })
             if (info?.widgetFeatures?.and(AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE) != 0 &&
                 info?.configure != null
             ) {
-                DropdownMenuItem(text = { Text("Impostazioni") }, onClick = {
+                DropdownMenuItem(text = { Text(stringResource(R.string.settings)) }, onClick = {
                     menu = false
                     actions.reconfigure(widget)
                 })
             }
             HorizontalDivider()
-            DropdownMenuItem(text = { Text("Rimuovi") }, onClick = {
+            DropdownMenuItem(text = { Text(stringResource(R.string.remove)) }, onClick = {
                 menu = false
                 onEdit(false)
                 actions.remove(widget)
@@ -413,8 +414,8 @@ fun WidgetPicker(
     ) {
         Column(Modifier.padding(horizontal = CornerSize + 20.dp).padding(top = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Widget", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_close), contentDescription = "Chiudi") }
+                Text(stringResource(R.string.widgets), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.close)) }
             }
             if (choices == null) {
                 Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
@@ -439,7 +440,7 @@ fun WidgetPicker(
 
 @Composable
 private fun BuiltInTile(kind: Int, onAdd: () -> Unit) =
-    Tile("Cornice", if (kind == TIMER_WIDGET) "Timer di studio" else "In riproduzione", onAdd) { _, _ ->
+    Tile(stringResource(R.string.app_name), if (kind == TIMER_WIDGET) stringResource(R.string.study_timer) else stringResource(R.string.now_playing), onAdd) { _, _ ->
         if (kind == TIMER_WIDGET) TimerPreview() else NowPlayingPreview()
     }
 
@@ -479,7 +480,7 @@ private fun Tile(app: String, label: String, onAdd: () -> Unit, preview: @Compos
             )
         }
         // Sopra l'anteprima: i tocchi aggiungono il widget invece di arrivare ai suoi pulsanti.
-        Box(Modifier.matchParentSize().combinedClickable(onClickLabel = "Aggiungi") { onAdd() })
+        Box(Modifier.matchParentSize().combinedClickable(onClickLabel = stringResource(R.string.add)) { onAdd() })
     }
 }
 

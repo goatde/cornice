@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.graphics.scale
+import dev.cornice.launcher.R
 import dev.cornice.launcher.apps.toGlyph
 import dev.cornice.launcher.wallpaper.Seeds
 import dev.cornice.launcher.wallpaper.extractSeeds
@@ -243,7 +244,7 @@ fun nowPlaying(context: Context): Flow<MediaStatus> {
                         controller.transportControls.sendCustomAction(action, action.extras)
                     }
                 },
-                output = outputName(audio, controller),
+                output = outputName(app, audio, controller),
                 controller = controller,
                 resume = {},
                 launch = { openPlayer(app, name) },
@@ -268,7 +269,7 @@ private fun resting(context: Context): MediaStatus {
             canPrevious = false,
             canNext = false,
             extras = emptyList(),
-            output = outputName(context.getSystemService(AudioManager::class.java), null),
+            output = outputName(context, context.getSystemService(AudioManager::class.java), null),
             controller = null,
             resume = { resumePlayer(context, last.app) },
             launch = { openPlayer(context, last.app) },
@@ -293,15 +294,15 @@ private fun MediaMetadata.text(vararg keys: String): String =
     keys.firstNotNullOfOrNull { getText(it)?.toString()?.takeIf(String::isNotBlank) }.orEmpty()
 
 /** Dove si sente la musica. Con Spotify Connect e simili non è il tablet, e il nome non si sa. */
-private fun outputName(audio: AudioManager, controller: MediaController?): String {
-    if (controller?.playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE) return "Altro dispositivo"
+private fun outputName(context: Context, audio: AudioManager, controller: MediaController?): String {
+    if (controller?.playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE) return context.getString(R.string.output_other)
     val media = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
-    val device = audio.getAudioDevicesForAttributes(media).firstOrNull() ?: return "Questo tablet"
+    val device = audio.getAudioDevicesForAttributes(media).firstOrNull() ?: return context.getString(R.string.output_tablet)
     return when (device.type) {
         AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE,
-        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "Questo tablet"
-        AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET -> "Cuffie"
-        else -> device.productName?.toString()?.takeIf(String::isNotBlank) ?: "Altro dispositivo"
+        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> context.getString(R.string.output_tablet)
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET -> context.getString(R.string.output_headphones)
+        else -> device.productName?.toString()?.takeIf(String::isNotBlank) ?: context.getString(R.string.output_other)
     }
 }
 

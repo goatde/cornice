@@ -65,6 +65,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -100,11 +101,11 @@ fun NowPlayingTile(unlocked: Boolean, modifier: Modifier = Modifier) {
     ) {
         when (val now = status) {
             null -> Unit
-            MediaStatus.NoAccess -> Notice("Per vedere cosa suona, Android chiede l'accesso alle notifiche. Cornice non le legge.") { small ->
+            MediaStatus.NoAccess -> Notice(stringResource(R.string.media_access_why)) { small ->
                 if (unlocked) FilledTonalButton(onClick = { openAccess(context) }) {
-                    Text(if (small) "Consenti" else "Consenti l'accesso")
+                    Text(if (small) stringResource(R.string.allow) else stringResource(R.string.allow_access))
                 } else {
-                    Text("Sblocca il tablet per consentirlo.", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.unlock_to_allow), style = MaterialTheme.typography.bodyMedium)
                 }
             }
             MediaStatus.Silent -> Silence()
@@ -162,7 +163,7 @@ private fun Silence() = Box(
     ) {
         val color = MaterialTheme.colorScheme.onPrimaryContainer
         Icon(painterResource(R.drawable.ic_music), null, Modifier.size(40.dp), tint = color)
-        Text("Fai partire la musica", style = MaterialTheme.typography.titleMedium, color = color, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.start_music), style = MaterialTheme.typography.titleMedium, color = color, textAlign = TextAlign.Center)
     }
 }
 
@@ -198,7 +199,7 @@ private fun Player(track: Track, unlocked: Boolean) {
                         .size(36.dp)
                         .clip(CircleShape)
                         .background(colors.primary)
-                        .clickable(enabled = unlocked, onClickLabel = "Apri ${track.app}", onClick = track::open),
+                        .clickable(enabled = unlocked, onClickLabel = stringResource(R.string.open_app, track.app), onClick = track::open),
                 ) {
                     track.appGlyph?.let { Icon(BitmapPainter(it), track.app, Modifier.fillMaxSize(), tint = colors.onPrimary) }
                 }
@@ -208,7 +209,7 @@ private fun Player(track: Track, unlocked: Boolean) {
                         .padding(start = 8.dp)
                         .clip(CircleShape)
                         .background(colors.primary)
-                        .clickable(enabled = unlocked, onClickLabel = "Cambia uscita audio") {
+                        .clickable(enabled = unlocked, onClickLabel = stringResource(R.string.change_output)) {
                             runCatching { MediaRouter2.getInstance(context).showSystemOutputSwitcher() }
                         }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -257,7 +258,7 @@ private fun Player(track: Track, unlocked: Boolean) {
                 ) {
                     Icon(
                         painterResource(if (track.playhead.playing) R.drawable.ic_pause else R.drawable.ic_play),
-                        contentDescription = if (track.playhead.playing) "Pausa" else "Riprendi",
+                        contentDescription = if (track.playhead.playing) stringResource(R.string.pause) else stringResource(R.string.resume),
                         Modifier.size(28.dp),
                         tint = colors.onPrimary,
                     )
@@ -268,10 +269,10 @@ private fun Player(track: Track, unlocked: Boolean) {
                 val first = track.extras.firstOrNull()
                 if (first != null) RoundButton(BitmapPainter(first.icon), first.name, first.run)
                 if (track.canPrevious && (wide || first == null)) {
-                    RoundButton(painterResource(R.drawable.ic_previous), "Precedente", track::previous)
+                    RoundButton(painterResource(R.drawable.ic_previous), stringResource(R.string.previous), track::previous)
                 }
                 WavyProgress(track.playhead, track.canSeek, track::seek, Modifier.weight(1f).padding(horizontal = 8.dp))
-                if (track.canNext) RoundButton(painterResource(R.drawable.ic_next), "Successivo", track::next)
+                if (track.canNext) RoundButton(painterResource(R.drawable.ic_next), stringResource(R.string.next), track::next)
                 track.extras.drop(1).take(if (wide) 3 else 0).forEach { RoundButton(BitmapPainter(it.icon), it.name, it.run) }
             }
         }
@@ -317,8 +318,9 @@ private fun WavyProgress(playhead: Playhead, canSeek: Boolean, onSeek: (Float) -
                 dragged = (change.position.x / size.width).coerceIn(0f, 1f)
             }
         }
+    val description = stringResource(R.string.track_progress)
     // Un livello suo: l'onda in movimento non fa ridisegnare il resto della Home.
-    Canvas(modifier.height(44.dp).fillMaxWidth().then(input).graphicsLayer().semantics { contentDescription = "Avanzamento del brano" }) {
+    Canvas(modifier.height(44.dp).fillMaxWidth().then(input).graphicsLayer().semantics { contentDescription = description }) {
         val line = 3.5.dp.toPx()
         val length = 28.dp.toPx()
         val amplitude = 3.dp.toPx()
@@ -392,7 +394,7 @@ fun NowPlayingPreview() {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(painterResource(R.drawable.ic_music), null, Modifier.size(22.dp), tint = colors.onPrimaryContainer)
-        Text("Titolo del brano", style = MaterialTheme.typography.titleSmall, color = colors.onPrimaryContainer)
+        Text(stringResource(R.string.track_title), style = MaterialTheme.typography.titleSmall, color = colors.onPrimaryContainer)
         Box(Modifier.fillMaxWidth().height(3.dp).background(colors.primary, CircleShape))
     }
 }

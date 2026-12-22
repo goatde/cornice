@@ -1,5 +1,6 @@
 package dev.cornice.launcher.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -34,8 +35,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import dev.cornice.launcher.R
 import dev.cornice.launcher.widgets.PAGE_LIMIT
 import dev.cornice.launcher.widgets.PlacedWidget
 import dev.cornice.launcher.widgets.Slot
@@ -43,7 +46,7 @@ import dev.cornice.launcher.widgets.TIMER_WIDGET
 import dev.cornice.launcher.widgets.isMedia
 import dev.cornice.launcher.widgets.slots
 
-class MenuItem(val label: String, val onClick: () -> Unit)
+class MenuItem(@param:StringRes val label: Int, val onClick: () -> Unit)
 
 /** Il menu di un widget del pannello. */
 @Composable
@@ -54,7 +57,7 @@ fun TileMenu(expanded: Boolean, items: List<MenuItem>, onDismiss: () -> Unit) = 
     containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
 ) {
     items.forEach { item ->
-        DropdownMenuItem(text = { Text(item.label) }, onClick = {
+        DropdownMenuItem(text = { Text(stringResource(item.label)) }, onClick = {
             onDismiss()
             item.onClick()
         })
@@ -66,15 +69,15 @@ fun pageMenu(widget: PlacedWidget, page: Int, widgets: PanelWidgets, onArrange: 
     if (!widgets.unlocked) return emptyList()
     val tiles = widgets.pages.getOrNull(page) ?: return emptyList()
     return buildList {
-        if (tiles.size < PAGE_LIMIT) add(MenuItem("Aggiungi qui accanto") { widgets.addTo(page) })
+        if (tiles.size < PAGE_LIMIT) add(MenuItem(R.string.add_beside) { widgets.addTo(page) })
         if (tiles.size > 1) {
-            add(MenuItem("Sposta", onArrange))
-            add(MenuItem("Metti in una pagina a parte") { widgets.separate(widget.id) })
+            add(MenuItem(R.string.move, onArrange))
+            add(MenuItem(R.string.separate_page) { widgets.separate(widget.id) })
         }
         if (page > 0 && widgets.pages[page - 1].size < PAGE_LIMIT) {
-            add(MenuItem("Unisci alla pagina sopra") { widgets.join(widget.id) })
+            add(MenuItem(R.string.join_page) { widgets.join(widget.id) })
         }
-        add(MenuItem("Rimuovi") { widgets.actions.remove(widget) })
+        add(MenuItem(R.string.remove) { widgets.actions.remove(widget) })
     }
 }
 

@@ -8,6 +8,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.pager.PagerDefaults
@@ -72,7 +73,6 @@ import androidx.compose.ui.layout.positionInRoot
 import dev.cornice.launcher.R
 import dev.cornice.launcher.focus.FocusState
 import dev.cornice.launcher.focus.Phase
-import dev.cornice.launcher.focus.formatMinutes
 
 /**
  * I widget del pannello. Si vedono solo a tablet sbloccato: il pannello sta anche sopra la
@@ -354,7 +354,7 @@ fun PanelScreen(
             IconButton(onClick = onExit, modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).size(48.dp)) {
                 Icon(
                     painterResource(R.drawable.ic_home),
-                    contentDescription = "Torna alla Home",
+                    contentDescription = stringResource(R.string.back_home),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -412,7 +412,7 @@ private fun ClockFace(now: Long, diameter: Dp) {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            time.show("HH:mm"),
+            time.show("HH:mm", textLocale()),
             style = TextStyle(
                 fontSize = (diameter.value / 4f).sp,
                 fontWeight = FontWeight.SemiBold,
@@ -434,14 +434,15 @@ private fun Details(
     hint: Boolean,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val locale = textLocale()
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Column {
             Text(
-                state.now.toLocalTime().show("EEEE"),
+                state.now.toLocalTime().show("EEEE", locale),
                 style = MaterialTheme.typography.displaySmall,
                 color = MaterialTheme.colorScheme.primary,
             )
-            Text(state.now.toLocalTime().show("d MMMM"), style = MaterialTheme.typography.headlineMedium)
+            Text(state.now.toLocalTime().showDate("dMMMM", locale), style = MaterialTheme.typography.headlineMedium)
         }
         if (state.focus.running) {
             Box {
@@ -459,13 +460,13 @@ private fun Details(
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val style = MaterialTheme.typography.titleMedium
-            Text("Studio oggi: ${formatMinutes(state.todayMinutes)}", style = style, color = muted)
+            Text(stringResource(R.string.study_today, minutesText(state.todayMinutes)), style = style, color = muted)
             state.nextAlarm?.let {
-                Text("Sveglia: ${it.toLocalTime().show("EEE HH:mm")}", style = style, color = muted)
+                Text(stringResource(R.string.next_alarm, it.toLocalTime().show("EEE HH:mm", locale)), style = style, color = muted)
             }
             state.battery?.let {
                 Text(
-                    "Batteria: ${it.percent}%" + if (it.plugged) ", in carica" else "",
+                    stringResource(if (it.plugged) R.string.battery_detail_charging else R.string.battery_detail, it.percent),
                     style = style,
                     color = muted,
                 )
@@ -475,23 +476,23 @@ private fun Details(
         if (hint) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(18.dp).rotate(180f), tint = muted)
-                Text("Scorri in su per i widget", style = MaterialTheme.typography.labelLarge, color = muted)
+                Text(stringResource(R.string.swipe_for_widgets), style = MaterialTheme.typography.labelLarge, color = muted)
             }
         }
 
         if (!state.sensorAllowed) {
             FilledTonalButton(onClick = onEnableSensor) {
                 Icon(painterResource(R.drawable.ic_eye), null, Modifier.size(18.dp))
-                Text("Spegni quando non c'è nessuno", Modifier.padding(start = 8.dp))
+                Text(stringResource(R.string.enable_sensor), Modifier.padding(start = 8.dp))
             }
         } else if (state.screensaverOn) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Il salvaschermo di Android impedisce\nal pannello di spegnersi.",
+                    stringResource(R.string.screensaver_warning),
                     style = MaterialTheme.typography.bodyMedium,
                     color = muted,
                 )
-                FilledTonalButton(onClick = onScreensaver) { Text("Apri le impostazioni") }
+                FilledTonalButton(onClick = onScreensaver) { Text(stringResource(R.string.open_settings)) }
             }
         }
     }

@@ -17,6 +17,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.util.Size
 import androidx.annotation.OptIn
+import androidx.annotation.StringRes
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
@@ -33,7 +34,9 @@ import com.google.mlkit.vision.face.FaceDetectorOptions
 import androidx.core.content.edit
 import dev.cornice.launcher.R
 import dev.cornice.launcher.config.OptionsStore
+import dev.cornice.launcher.config.textLocale
 import dev.cornice.launcher.ui.show
+import dev.cornice.launcher.ui.showDate
 import dev.cornice.launcher.ui.toLocalTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,7 +47,7 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 private const val TAG = "Presence"
-private const val CHANNEL = "presence"
+const val PRESENCE_CHANNEL = "presence"
 private const val NOTIFICATION_ID = 2
 private const val FRAME_INTERVAL_MS = 700L
 /** A schermo spento si guarda più di rado, per scaldare e consumare meno. */
@@ -53,6 +56,19 @@ private const val DARK_INTERVAL_MS = 1_200L
 private const val STALL_MS = 15_000L
 private const val WAKE_MS = 3_000L
 private const val HIDDEN_GRACE_MS = 5_000L
+
+/** Perché il sensore si è fermato. Si salva [code]; fino alla 0.6.0 si salvava [old], che resta nel log. */
+enum class StopReason(val code: String, val old: String, @param:StringRes val label: Int) {
+    HIDDEN("hidden", "pannello non più in vista", R.string.stop_hidden),
+    BATTERY_TIME("battery_time", "tempo a batteria finito", R.string.stop_battery_time),
+    SCREEN_OFF("screen_off", "schermo spento a batteria", R.string.stop_screen_off),
+    NO_CAMERA("no_camera", "fotocamera non disponibile", R.string.stop_no_camera);
+
+    companion object {
+        /** Null se non c'è niente di salvato, o niente di noto. */
+        fun of(saved: String?): StopReason? = entries.find { it.code == saved || it.old == saved }
+    }
+}
 
 /**
  * Guarda dalla fotocamera frontale mentre il pannello è aperto. I fotogrammi restano in memoria
@@ -79,9 +95,9 @@ class PresenceService : LifecycleService() {
     private val main = Handler(Looper.getMainLooper())
 
     /** Riacceso lo schermo, se il pannello non torna in vista la fotocamera si ferma. */
-    private val leaveIfHidden = Runnable { if (!panelVisible) quit("pannello non più in vista") }
+    private val leaveIfHidden = Runnable { if (!panelVisible) quit(StopReason.HIDDEN) }
 
-    private val batteryLimit = Runnable { if (!power.isInteractive && !isPluggedIn()) quit("tempo a batteria finito") }
+    private val batteryLimit = Runnable { if (!power.isInteractive && !isPluggedIn()) quit(StopReason.BATTERY_TIME) }
 
     /** Il sistema o un'altra app può togliere la fotocamera senza avvisare: allora si riapre. */
     private val watchdog = object : Runnable {
@@ -98,7 +114,7 @@ class PresenceService : LifecycleService() {
         }
     }
 
-    private fun quit(reason: String) {
+    private fun quit(reason: StopReason) {
         noteStop(this, reason)
         stopSelf()
     }
@@ -109,7 +125,7 @@ class PresenceService : LifecycleService() {
         val minutes = OptionsStore.options.value.batteryMinutes
         when {
             isPluggedIn() -> holdCpu()
-            minutes == 0 -> quit("schermo spento a batteria")
+            minutes == 0 -> quit(StopReason.SCREEN_OFF)
             else -> {
                 holdCpu()
                 main.postDelayed(batteryLimit, minutes * 60_000L)
@@ -165,15 +181,15 @@ class PresenceService : LifecycleService() {
         )
 
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Sensore di presenza", NotificationManager.IMPORTANCE_MIN),
+            NotificationChannel(PRESENCE_CHANNEL, getString(R.string.presence_sensor), NotificationManager.IMPORTANCE_MIN),
         )
         try {
             startForeground(
                 NOTIFICATION_ID,
-                Notification.Builder(this, CHANNEL)
+                Notification.Builder(this, PRESENCE_CHANNEL)
                     .setSmallIcon(R.drawable.ic_eye)
-                    .setContentTitle("Pannello attivo")
-                    .setContentText("La fotocamera controlla se c'è qualcuno davanti")
+                    .setContentTitle(getString(R.string.sensor_running))
+                    .setContentText(getString(R.string.sensor_running_detail))
                     .build(),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA,
             )
@@ -223,7 +239,7 @@ class PresenceService : LifecycleService() {
                 provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
             } catch (e: Exception) {
                 Log.w(TAG, "Fotocamera non disponibile: ${e.javaClass.simpleName}")
-                quit("fotocamera non disponibile")
+                quit(StopReason.NO_CAMERA)
             }
         }, ContextCompat.getMainExecutor(this))
     }
@@ -315,16 +331,20 @@ class PresenceService : LifecycleService() {
         private fun prefs(context: Context) = context.getSharedPreferences("presence", Context.MODE_PRIVATE)
 
         /** Resta scritto anche a processo chiuso: si legge nelle impostazioni. */
-        private fun noteStop(context: Context, reason: String) {
-            Log.i(TAG, "Fermo: $reason")
+        private fun noteStop(context: Context, reason: StopReason) {
+            Log.i(TAG, "Fermo: ${reason.old}")
             prefs(context).edit {
-                putString("stop", reason)
+                putString("stop", reason.code)
                 putLong("stopAt", System.currentTimeMillis())
             }
         }
 
-        fun lastStop(context: Context): String? = prefs(context).getString("stop", null)?.let {
-            "$it, ${prefs(context).getLong("stopAt", 0).toLocalTime().show("d MMM HH:mm")}"
+        fun lastStop(context: Context): String? = StopReason.of(prefs(context).getString("stop", null))?.let {
+            val locale = context.resources.textLocale()
+            val at = prefs(context).getLong("stopAt", 0).toLocalTime()
+            context.getString(
+                R.string.stop_at, context.getString(it.label), "${at.showDate("dMMM", locale)} ${at.show("HH:mm", locale)}",
+            )
         }
 
         fun start(context: Context) {

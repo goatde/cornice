@@ -1,8 +1,10 @@
 package dev.cornice.launcher.apps
 
 import android.content.ActivityNotFoundException
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.pm.LauncherApps
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -36,9 +38,24 @@ class AppRepository(private val context: Context) {
             override fun onPackagesAvailable(names: Array<String>, user: UserHandle, replacing: Boolean) { trySend(Unit) }
             override fun onPackagesUnavailable(names: Array<String>, user: UserHandle, replacing: Boolean) { trySend(Unit) }
         }
+        // I nomi delle app seguono la lingua di Cornice.
+        val language = object : ComponentCallbacks {
+            private var locales = context.resources.configuration.locales
+            override fun onConfigurationChanged(next: Configuration) {
+                if (next.locales == locales) return
+                locales = next.locales
+                trySend(Unit)
+            }
+            @Deprecated("Lo chiede l'interfaccia")
+            override fun onLowMemory() = Unit
+        }
         launcherApps.registerCallback(callback, Handler(Looper.getMainLooper()))
+        context.registerComponentCallbacks(language)
         trySend(Unit)
-        awaitClose { launcherApps.unregisterCallback(callback) }
+        awaitClose {
+            launcherApps.unregisterCallback(callback)
+            context.unregisterComponentCallbacks(language)
+        }
     }
         .conflate()
         .map { load() }

@@ -5,6 +5,8 @@ import android.appwidget.AppWidgetProviderInfo
 import android.os.Bundle
 import android.util.SizeF
 import android.util.SparseIntArray
+import androidx.compose.ui.res.stringResource
+import dev.cornice.launcher.R
 import dev.cornice.launcher.widgets.PlacedWidget
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -66,7 +68,7 @@ fun PageDots(pages: Int, current: Int, scrolling: Boolean, modifier: Modifier = 
 @Composable
 fun AddWidgetPage(onAdd: () -> Unit, modifier: Modifier = Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
-        FilledTonalButton(onClick = onAdd) { Text("Aggiungi un widget") }
+        FilledTonalButton(onClick = onAdd) { Text(stringResource(R.string.add_widget)) }
     }
 }
 
@@ -74,7 +76,7 @@ fun AddWidgetPage(onAdd: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 fun UnlockPage(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
-        FilledTonalButton(onClick = onUnlock) { Text("Sblocca per vedere i widget") }
+        FilledTonalButton(onClick = onUnlock) { Text(stringResource(R.string.unlock_for_widgets)) }
     }
 }
 
@@ -125,7 +127,7 @@ fun WidgetPage(
                 info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE != 0
             TileMenu(
                 menu,
-                if (settings) listOf(MenuItem("Impostazioni") { actions.reconfigure(widget) }) + items else items,
+                if (settings) listOf(MenuItem(R.string.settings) { actions.reconfigure(widget) }) + items else items,
             ) { menu = false }
         }
     }

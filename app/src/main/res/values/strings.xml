@@ -1,4 +1,195 @@
 <resources>
-    <string name="app_name">Cornice</string>
-    <string name="home_key_description">Quando cambi workspace, Cornice preme il tasto Home al posto tuo per ridurre le finestre aperte. Non fa altro: non legge lo schermo e non vede cosa tocchi o scrivi.</string>
+    <string name="app_name" translatable="false">Cornice</string>
+    <!-- Each language in its own words, whatever the current one is. -->
+    <string name="language_english" translatable="false">English</string>
+    <string name="language_italian" translatable="false">Italiano</string>
+
+    <!-- Language -->
+    <!-- The language of this file: dates follow it. -->
+    <string name="language_code">en</string>
+    <string name="language">Language</string>
+    <string name="language_system">System</string>
+
+    <!-- Durations -->
+    <string name="duration_minutes">%1$d min</string>
+    <string name="duration_hours">%1$d h</string>
+    <string name="duration_hours_minutes">%1$d h %2$d min</string>
+    <plurals name="minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <plurals name="days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+
+    <!-- Common -->
+    <string name="today">Today</string>
+    <string name="last_7_days">Last 7 days</string>
+    <string name="today_total">Today: %1$s</string>
+    <string name="week_total">Last 7 days: %1$s</string>
+    <string name="allow">Allow</string>
+    <string name="close">Close</string>
+    <string name="remove">Remove</string>
+    <string name="settings">Settings</string>
+    <string name="battery_level">%1$d%%</string>
+    <string name="battery_level_charging">%1$d%%, charging</string>
+
+    <!-- Study timer -->
+    <string name="study">Study</string>
+    <string name="phase_study">study</string>
+    <string name="phase_break">break</string>
+    <string name="start_break">%1$d min break</string>
+    <string name="stop">Stop</string>
+    <string name="study_timer">Study timer</string>
+    <string name="study_ended">Session over</string>
+    <string name="study_ended_detail">Today: %1$s. Take a break.</string>
+    <string name="break_ended">Break over</string>
+    <string name="break_ended_detail">Back to work.</string>
+
+    <!-- Home screen -->
+    <string name="become_default">Use Cornice as home screen</string>
+    <string name="all_apps">All apps</string>
+    <string name="wallpapers_and_colors">Wallpapers and colors</string>
+    <string name="cornice_settings">Cornice settings</string>
+    <string name="open_panel">Open the panel</string>
+    <string name="charging">Charging</string>
+    <string name="search_apps">Search for an app</string>
+    <string name="clear_search">Clear</string>
+    <string name="no_apps_for">No apps for “%1$s”</string>
+    <string name="empty_dock">Open the apps and touch and hold to add them here</string>
+    <string name="remove_from_dock">Remove from dock</string>
+    <string name="add_to_dock">Add to dock</string>
+    <string name="app_info">App info</string>
+    <string name="window_over_apps">Cornice over apps</string>
+
+    <!-- Workspaces -->
+    <string name="workspace">Workspace %1$d</string>
+    <string name="workspace_remove">Remove %1$s</string>
+    <string name="workspace_clear">Clear</string>
+    <string name="home_key_description">When you switch workspace, Cornice presses the Home button for you to minimize the open windows. It does nothing else: it does not read the screen or see what you touch or type.</string>
+
+    <!-- Wallpapers -->
+    <string name="wallpapers">Wallpapers</string>
+    <string name="change_folder">Change folder</string>
+    <string name="wallpaper_folder_hint">Put your wallpapers in a folder, for example Pictures/Wallpapers, and choose it here.</string>
+    <string name="choose_folder">Choose the folder</string>
+    <string name="folder_unreadable">The folder can no longer be read.</string>
+    <string name="choose_another">Choose another</string>
+    <string name="folder_empty">There are no images in this folder.</string>
+    <string name="wallpaper_failed">This wallpaper could not be set.</string>
+    <string name="use_as_wallpaper">Use as wallpaper</string>
+
+    <!-- Widgets -->
+    <string name="widgets">Widgets</string>
+    <string name="add">Add</string>
+    <string name="move_and_resize">Move and resize</string>
+    <string name="add_beside">Add next to this</string>
+    <string name="move">Move</string>
+    <string name="separate_page">Move to its own page</string>
+    <string name="join_page">Join the page above</string>
+    <string name="add_widget">Add a widget</string>
+    <string name="unlock_for_widgets">Unlock to see the widgets</string>
+
+    <!-- Now playing -->
+    <string name="now_playing">Now playing</string>
+    <string name="media_access">Music in the panel</string>
+    <string name="media_access_why">To see what is playing, Android asks for notification access. Cornice does not read them.</string>
+    <string name="allow_access">Allow access</string>
+    <string name="unlock_to_allow">Unlock the tablet to allow it.</string>
+    <string name="start_music">Play some music</string>
+    <string name="open_app">Open %1$s</string>
+    <string name="change_output">Change audio output</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <string name="track_progress">Track progress</string>
+    <string name="track_title">Track title</string>
+    <string name="output_other">Another device</string>
+    <string name="output_tablet">This tablet</string>
+    <string name="output_headphones">Headphones</string>
+
+    <!-- Panel -->
+    <string name="back_home">Back to the home screen</string>
+    <string name="study_today">Study today: %1$s</string>
+    <string name="next_alarm">Alarm: %1$s</string>
+    <string name="battery_detail">Battery: %1$d%%</string>
+    <string name="battery_detail_charging">Battery: %1$d%%, charging</string>
+    <string name="swipe_for_widgets">Swipe up for widgets</string>
+    <string name="enable_sensor">Turn off when nobody is here</string>
+    <string name="screensaver_warning">Android\'s screen saver keeps\nthe panel from turning off.</string>
+    <string name="open_settings">Open settings</string>
+
+    <!-- Presence sensor -->
+    <string name="presence_sensor">Presence sensor</string>
+    <string name="sensor_running">Panel active</string>
+    <string name="sensor_running_detail">The camera is checking whether someone is there</string>
+    <string name="stop_hidden">panel no longer in view</string>
+    <string name="stop_battery_time">time on battery ran out</string>
+    <string name="stop_screen_off">screen off on battery</string>
+    <string name="stop_no_camera">camera not available</string>
+    <string name="stop_at">%1$s, %2$s</string>
+
+    <!-- Settings: study -->
+    <string name="study_heatmap">Study minutes per day. Today: %1$s</string>
+    <string name="day_total">%1$s: %2$s</string>
+    <string name="no_study">no study</string>
+    <string name="less">Less</string>
+    <string name="more">More</string>
+    <string name="in_total">In total</string>
+    <string name="streak">In a row</string>
+
+    <!-- Settings: appearance -->
+    <string name="appearance">Appearance</string>
+    <string name="themed_icons">Themed icons</string>
+    <string name="themed_icons_detail">In the colors of the wallpaper</string>
+    <string name="lock_wallpaper">Wallpaper on the lock screen too</string>
+    <string name="lock_wallpaper_detail">From the next wallpaper you choose</string>
+    <string name="show_study">Study on the home screen</string>
+    <string name="show_study_detail">The column on the right</string>
+    <string name="choose_wallpaper">Choose the wallpaper</string>
+
+    <!-- Settings: experimental -->
+    <string name="experimental">Experimental</string>
+    <string name="tiling">Side-by-side apps</string>
+    <string name="tiling_detail">Up to 3 apps per workspace, with the dots in the rail</string>
+    <string name="tiling_hint">Touch and hold a dot to remove an app. Some apps do not adapt well to small windows.</string>
+    <string name="over_apps_why">Opening the app list over other apps needs Android\'s permission.</string>
+    <string name="shizuku_windows">Windows with Shizuku</string>
+    <string name="shizuku_windows_detail">Tiles that follow the number of apps. When you switch workspace, the apps of the one you leave close, and open again when you go back</string>
+    <string name="separate_workspaces">Separate workspaces</string>
+    <string name="separate_workspaces_detail">Without Shizuku: when you switch workspace, the windows of the others are minimized</string>
+    <string name="accessibility_not_needed">With Shizuku active, the apps of the other workspaces close: accessibility is not needed.</string>
+    <string name="accessibility_off">Not active yet: turn on Cornice in Accessibility. It is only used to press the Home button.</string>
+    <string name="open_accessibility">Open Accessibility</string>
+    <string name="shizuku_missing">Shizuku is not installed: windows stay in the fixed places.</string>
+    <string name="shizuku_stopped">Shizuku is not running (it must be started again after every restart): windows stay in the fixed places.</string>
+    <string name="shizuku_permission">Shizuku is running, but Cornice does not have its permission yet.</string>
+    <string name="give_permission">Give permission</string>
+    <string name="shizuku_denied">Permission denied: allow Cornice from the Shizuku app.</string>
+    <string name="shizuku_starting">Shizuku: starting…</string>
+    <string name="shizuku_ready">Shizuku active.</string>
+
+    <!-- Settings: presence sensor -->
+    <string name="sensor_enabled">Active in the panel</string>
+    <string name="sensor_enabled_detail">Turns the screen off when nobody is there and back on when you return</string>
+    <string name="sensor_on_battery">On battery, after the screen has turned off</string>
+    <string name="off">Off</string>
+    <string name="sensor_battery_note">While charging it always stays active. On battery it uses more power.</string>
+    <string name="last_stop">Last stop: %1$s</string>
+
+    <!-- Settings: system -->
+    <string name="system">System</string>
+    <string name="ram">RAM</string>
+    <string name="storage">Storage</string>
+    <string name="battery">Battery</string>
+    <string name="used_of">%1$s of %2$s</string>
+
+    <!-- Settings: home screen backup -->
+    <string name="backup">Home screen backup</string>
+    <string name="backup_detail">Dock, widgets, colors, settings and study minutes are saved automatically in Documents/Cornice.</string>
+    <string name="restore_home">Restore home screen</string>
+    <string name="home_restored">Home screen restored.</string>
+    <string name="config_unreadable">This file is not a Cornice configuration.</string>
 </resources>

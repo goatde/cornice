@@ -4,6 +4,12 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+### Added
+
+- Cornice speaks English by default, and Italian. Choose System, English or Italiano in the settings,
+  under Appearance, or in Android's own language settings for the app. Dates, weekdays, app names and
+  notifications follow the choice.
+
 ### Changed
 
 - With Shizuku a workspace holds four apps: the fourth goes below the first. Without it, still three.

@@ -2,9 +2,11 @@ package dev.cornice.launcher.ui
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Environment
 import android.os.StatFs
 import android.text.format.Formatter
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,18 +30,24 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import dev.cornice.launcher.R
+import dev.cornice.launcher.config.Language
 import dev.cornice.launcher.config.Options
 import dev.cornice.launcher.focus.StudyLog
 import dev.cornice.launcher.tiling.ShellState
-import dev.cornice.launcher.focus.formatMinutes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -54,7 +62,7 @@ class SettingsState(
     /** Perché il sensore si è fermato l'ultima volta. */
     val sensorNote: String?,
     /** L'esito dell'ultimo ripristino della configurazione. */
-    val message: String?,
+    @param:StringRes val message: Int?,
     /** Se il tablet sa aprire le app in finestre libere. */
     val canTile: Boolean,
     /** Se Cornice può mostrarsi sopra le altre app. */
@@ -154,13 +162,13 @@ private fun Muted(text: String) =
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-private fun StudyCard(log: StudyLog, today: LocalDate) = Section("Studio") {
+private fun StudyCard(log: StudyLog, today: LocalDate) = Section(stringResource(R.string.study)) {
     StudyHeatmap(log, today)
     Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-        Figure("Oggi", formatMinutes(log.on(today)))
-        Figure("Ultimi 7 giorni", formatMinutes(log.week(today)))
-        Figure("In tutto", formatMinutes(log.total))
-        Figure("Di fila", log.streak(today).let { if (it == 1) "1 giorno" else "$it giorni" })
+        Figure(stringResource(R.string.today), minutesText(log.on(today)))
+        Figure(stringResource(R.string.last_7_days), minutesText(log.week(today)))
+        Figure(stringResource(R.string.in_total), minutesText(log.total))
+        Figure(stringResource(R.string.streak), log.streak(today).let { pluralStringResource(R.plurals.days, it, it) })
     }
 }
 
@@ -171,42 +179,68 @@ private fun Figure(label: String, value: String) = Column {
 }
 
 @Composable
-private fun LookCard(state: SettingsState, actions: SettingsActions) = Section("Aspetto") {
+private fun LookCard(state: SettingsState, actions: SettingsActions) = Section(stringResource(R.string.appearance)) {
     val options = state.options
-    Toggle("Icone a tema", "Con i colori dello sfondo", state.themedIcons, actions.themedIcons)
-    Toggle("Sfondo anche sul blocco", "Dal prossimo sfondo che scegli", options.lockWallpaper) {
+    Toggle(stringResource(R.string.themed_icons), stringResource(R.string.themed_icons_detail), state.themedIcons, actions.themedIcons)
+    Toggle(stringResource(R.string.lock_wallpaper), stringResource(R.string.lock_wallpaper_detail), options.lockWallpaper) {
         actions.change(options.copy(lockWallpaper = it))
     }
-    Toggle("Studio nella Home", "La colonna a destra", options.showStudy) {
+    Toggle(stringResource(R.string.show_study), stringResource(R.string.show_study_detail), options.showStudy) {
         actions.change(options.copy(showStudy = it))
     }
-    FilledTonalButton(onClick = actions.openWallpapers) { Text("Scegli lo sfondo") }
+    FilledTonalButton(onClick = actions.openWallpapers) { Text(stringResource(R.string.choose_wallpaper)) }
+    LanguageChoice()
+}
+
+/** La lingua di Cornice. La ricorda Android, che la mostra anche nelle sue impostazioni e poi ricrea l'Activity. */
+@Composable
+private fun LanguageChoice() {
+    val context = LocalContext.current
+    var chosen by remember { mutableStateOf(Language.chosen(context)) }
+    // Cambiata nelle impostazioni di Android: se i testi restano gli stessi l'Activity non riparte.
+    LifecycleResumeEffect(context) {
+        chosen = Language.chosen(context)
+        onPauseOrDispose { }
+    }
+    Text(stringResource(R.string.language), style = MaterialTheme.typography.bodyLarge)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Language.entries.forEach { language ->
+            FilterChip(
+                selected = language == chosen,
+                onClick = {
+                    chosen = language
+                    Language.choose(context, language)
+                },
+                label = { Text(stringResource(language.label)) },
+            )
+        }
+    }
 }
 
 @Composable
-private fun BetaCard(state: SettingsState, actions: SettingsActions) = Section("Sperimentale") {
+private fun BetaCard(state: SettingsState, actions: SettingsActions) = Section(stringResource(R.string.experimental)) {
     val options = state.options
-    Toggle("App affiancate", "Fino a 3 app per workspace, con i pallini nella barra", options.tiling) {
+    Toggle(stringResource(R.string.tiling), stringResource(R.string.tiling_detail), options.tiling) {
         actions.change(options.copy(tiling = it, separateWorkspaces = it && options.separateWorkspaces))
     }
-    if (options.tiling) Muted("Tieni premuto un pallino per togliere un'app. Alcune app si adattano male alle finestre piccole.")
+    if (options.tiling) Muted(stringResource(R.string.tiling_hint))
     if (options.tiling && !state.overApps) {
-        Muted("Per aprire l'elenco sopra le app serve il permesso di Android.")
-        FilledTonalButton(onClick = actions.allowOverApps) { Text("Consenti") }
+        Muted(stringResource(R.string.over_apps_why))
+        FilledTonalButton(onClick = actions.allowOverApps) { Text(stringResource(R.string.allow)) }
     }
     if (options.tiling) {
-        Toggle("Finestre con Shizuku", "Riquadri che seguono il numero di app. Cambiando workspace le app di quello che lasci si chiudono, e tornando si riaprono", options.shizukuWindows) {
+        Toggle(stringResource(R.string.shizuku_windows), stringResource(R.string.shizuku_windows_detail), options.shizukuWindows) {
             actions.change(options.copy(shizukuWindows = it))
         }
         if (options.shizukuWindows) ShellStatus(state.shell, actions)
-        Toggle("Workspace separati", "Senza Shizuku: cambiando workspace, le finestre degli altri si riducono", options.separateWorkspaces) {
+        Toggle(stringResource(R.string.separate_workspaces), stringResource(R.string.separate_workspaces_detail), options.separateWorkspaces) {
             actions.change(options.copy(separateWorkspaces = it))
         }
         if (options.separateWorkspaces && options.shizukuWindows && state.shell == ShellState.Ready) {
-            Muted("Con Shizuku attivo le app degli altri workspace si chiudono: l'accessibilità non serve.")
+            Muted(stringResource(R.string.accessibility_not_needed))
         } else if (options.separateWorkspaces && !state.homeKey) {
-            Muted("Non ancora attivo: in Accessibilità accendi Cornice. Serve solo a premere il tasto Home.")
-            FilledTonalButton(onClick = actions.allowHomeKey) { Text("Apri Accessibilità") }
+            Muted(stringResource(R.string.accessibility_off))
+            FilledTonalButton(onClick = actions.allowHomeKey) { Text(stringResource(R.string.open_accessibility)) }
         }
     }
 }
@@ -215,44 +249,44 @@ private fun BetaCard(state: SettingsState, actions: SettingsActions) = Section("
 @Composable
 private fun ShellStatus(shell: ShellState, actions: SettingsActions) {
     when (shell) {
-        ShellState.Missing -> Muted("Shizuku non è installato: le finestre restano nei posti fissi.")
-        ShellState.Stopped -> Muted("Shizuku non è avviato (dopo ogni riavvio va riavviato): le finestre restano nei posti fissi.")
+        ShellState.Missing -> Muted(stringResource(R.string.shizuku_missing))
+        ShellState.Stopped -> Muted(stringResource(R.string.shizuku_stopped))
         ShellState.Permission -> {
-            Muted("Shizuku è avviato, manca il permesso per Cornice.")
-            FilledTonalButton(onClick = actions.allowShell) { Text("Dai il permesso") }
+            Muted(stringResource(R.string.shizuku_permission))
+            FilledTonalButton(onClick = actions.allowShell) { Text(stringResource(R.string.give_permission)) }
         }
-        ShellState.Denied -> Muted("Permesso negato: consentilo a Cornice dall'app Shizuku.")
-        ShellState.Starting -> Muted("Shizuku: avvio in corso…")
-        ShellState.Ready -> Muted("Shizuku attivo.")
+        ShellState.Denied -> Muted(stringResource(R.string.shizuku_denied))
+        ShellState.Starting -> Muted(stringResource(R.string.shizuku_starting))
+        ShellState.Ready -> Muted(stringResource(R.string.shizuku_ready))
     }
 }
 
 @Composable
-private fun SensorCard(state: SettingsState, actions: SettingsActions) = Section("Sensore di presenza") {
+private fun SensorCard(state: SettingsState, actions: SettingsActions) = Section(stringResource(R.string.presence_sensor)) {
     val options = state.options
-    Toggle("Attivo nel pannello", "Spegne lo schermo se non c'è nessuno e lo riaccende quando torni", options.presence) {
+    Toggle(stringResource(R.string.sensor_enabled), stringResource(R.string.sensor_enabled_detail), options.presence) {
         actions.change(options.copy(presence = it))
     }
     if (options.presence) {
-        Text("A batteria, dopo che lo schermo si è spento", style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.sensor_on_battery), style = MaterialTheme.typography.bodyLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Options.BATTERY_CHOICES.forEach { minutes ->
                 FilterChip(
                     selected = options.batteryMinutes == minutes,
                     onClick = { actions.change(options.copy(batteryMinutes = minutes)) },
-                    label = { Text(if (minutes == 0) "Spento" else formatMinutes(minutes)) },
+                    label = { Text(if (minutes == 0) stringResource(R.string.off) else minutesText(minutes)) },
                 )
             }
         }
-        Muted("In carica resta sempre attivo. A batteria consuma di più.")
-        state.sensorNote?.let { Muted("Ultimo stop: $it") }
+        Muted(stringResource(R.string.sensor_battery_note))
+        state.sensorNote?.let { Muted(stringResource(R.string.last_stop, it)) }
     }
 }
 
 private class Usage(val used: Long, val total: Long)
 
 @Composable
-private fun SystemCard(battery: Battery?) = Section("Sistema") {
+private fun SystemCard(battery: Battery?) = Section(stringResource(R.string.system)) {
     val context = LocalContext.current.applicationContext
     val ram by produceState<Usage?>(null) {
         val manager = context.getSystemService(ActivityManager::class.java)
@@ -267,10 +301,15 @@ private fun SystemCard(battery: Battery?) = Section("Sistema") {
             StatFs(Environment.getDataDirectory().path).let { Usage(it.totalBytes - it.availableBytes, it.totalBytes) }
         }
     }
-    Meter("RAM", ram, context)
-    Meter("Spazio", disk, context)
+    // Anche le unità e la virgola seguono la lingua dei testi.
+    val locale = textLocale()
+    val localized = remember(context, locale) {
+        context.createConfigurationContext(Configuration().apply { setLocale(locale) })
+    }
+    Meter(stringResource(R.string.ram), ram, localized)
+    Meter(stringResource(R.string.storage), disk, localized)
     if (battery != null) {
-        Meter("Batteria", "${battery.percent}%" + if (battery.plugged) ", in carica" else "", battery.percent / 100f)
+        Meter(stringResource(R.string.battery), stringResource(if (battery.plugged) R.string.battery_level_charging else R.string.battery_level, battery.percent), battery.percent / 100f)
     }
 }
 
@@ -279,7 +318,11 @@ private fun Meter(label: String, usage: Usage?, context: Context) {
     if (usage == null) return
     Meter(
         label,
-        "${Formatter.formatShortFileSize(context, usage.used)} di ${Formatter.formatShortFileSize(context, usage.total)}",
+        stringResource(
+            R.string.used_of,
+            Formatter.formatShortFileSize(context, usage.used),
+            Formatter.formatShortFileSize(context, usage.total),
+        ),
         usage.used.toFloat() / usage.total,
     )
 }
@@ -294,8 +337,8 @@ private fun Meter(label: String, value: String, fraction: Float) = Column(vertic
 }
 
 @Composable
-private fun BackupCard(state: SettingsState, actions: SettingsActions) = Section("Copia della Home") {
-    Muted("Dock, widget, colori, impostazioni e minuti di studio si salvano da soli in Documenti/Cornice.")
-    FilledTonalButton(onClick = actions.restoreConfig) { Text("Ripristina Home") }
-    state.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+private fun BackupCard(state: SettingsState, actions: SettingsActions) = Section(stringResource(R.string.backup)) {
+    Muted(stringResource(R.string.backup_detail))
+    FilledTonalButton(onClick = actions.restoreConfig) { Text(stringResource(R.string.restore_home)) }
+    state.message?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium) }
 }

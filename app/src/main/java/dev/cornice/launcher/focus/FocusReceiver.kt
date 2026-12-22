@@ -7,10 +7,11 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.res.Resources
 import dev.cornice.launcher.MainActivity
 import dev.cornice.launcher.R
 
-private const val CHANNEL = "focus"
+const val FOCUS_CHANNEL = "focus"
 private const val NOTIFICATION_ID = 1
 
 class FocusReceiver : BroadcastReceiver() {
@@ -22,19 +23,22 @@ class FocusReceiver : BroadcastReceiver() {
 
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Timer di studio", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(FOCUS_CHANNEL, context.getString(R.string.study_timer), NotificationManager.IMPORTANCE_HIGH),
         )
         val openHome = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         manager.notify(
             NOTIFICATION_ID,
-            Notification.Builder(context, CHANNEL)
+            Notification.Builder(context, FOCUS_CHANNEL)
                 .setSmallIcon(R.drawable.ic_bolt)
-                .setContentTitle(if (ended == Phase.STUDY) "Sessione finita" else "Pausa finita")
+                .setContentTitle(context.getString(if (ended == Phase.STUDY) R.string.study_ended else R.string.break_ended))
                 .setContentText(
-                    if (ended == Phase.STUDY) "Oggi: ${formatMinutes(FocusTimer.todayMinutes.value)}. Fai pausa."
-                    else "Si ricomincia.",
+                    if (ended == Phase.STUDY) {
+                        context.getString(R.string.study_ended_detail, context.resources.formatMinutes(FocusTimer.todayMinutes.value))
+                    } else {
+                        context.getString(R.string.break_ended_detail)
+                    },
                 )
                 .setContentIntent(openHome)
                 .setAutoCancel(true)
@@ -43,8 +47,11 @@ class FocusReceiver : BroadcastReceiver() {
     }
 }
 
-fun formatMinutes(minutes: Int): String = when {
-    minutes < 60 -> "$minutes min"
-    minutes % 60 == 0 -> "${minutes / 60} h"
-    else -> "${minutes / 60} h ${minutes % 60} min"
+fun Resources.formatMinutes(minutes: Int): String = formatMinutes(minutes) { format, numbers -> getString(format, *numbers) }
+
+/** [text] legge il formato dalle risorse, che nei test non ci sono. */
+fun formatMinutes(minutes: Int, text: (Int, Array<Any>) -> String): String = when {
+    minutes < 60 -> text(R.string.duration_minutes, arrayOf(minutes))
+    minutes % 60 == 0 -> text(R.string.duration_hours, arrayOf(minutes / 60))
+    else -> text(R.string.duration_hours_minutes, arrayOf(minutes / 60, minutes % 60))
 }

@@ -29,19 +29,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import dev.cornice.launcher.R
 import dev.cornice.launcher.focus.StudyLog
-import dev.cornice.launcher.focus.formatMinutes
 import dev.cornice.launcher.focus.studyLevel
 import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
-import java.util.Locale
 
 private val GAP = 3.dp
 private val LABELS = 18.dp
@@ -60,7 +59,8 @@ fun StudyHeatmap(log: StudyLog, today: LocalDate, modifier: Modifier = Modifier)
     val colors = MaterialTheme.colorScheme
     val text = rememberTextMeasurer()
     val labels = MaterialTheme.typography.labelSmall.copy(color = colors.onSurfaceVariant)
-    val locale = Locale.getDefault()
+    val locale = textLocale()
+    val description = stringResource(R.string.study_heatmap, minutesText(log.on(today)))
     val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     var picked by remember { mutableStateOf<LocalDate?>(null) }
 
@@ -74,7 +74,7 @@ fun StudyHeatmap(log: StudyLog, today: LocalDate, modifier: Modifier = Modifier)
                 Modifier
                     .fillMaxWidth()
                     .height(LABELS + step * 7)
-                    .semantics { contentDescription = "Minuti di studio per giorno. Oggi: ${formatMinutes(log.on(today))}" }
+                    .semantics { contentDescription = description }
                     .pointerInput(first, step) {
                         detectTapGestures { at ->
                             val week = ((at.x - DAY_LABELS.toPx()) / step.toPx()).toInt()
@@ -90,7 +90,7 @@ fun StudyHeatmap(log: StudyLog, today: LocalDate, modifier: Modifier = Modifier)
                 val top = LABELS.toPx()
                 val corner = CornerRadius(3.dp.toPx())
                 for (day in 0..4 step 2) {
-                    val label = text.measure(first.plusDays(day.toLong()).format(DateTimeFormatter.ofPattern("EEE", locale)), labels)
+                    val label = text.measure(first.plusDays(day.toLong()).show("EEE", locale), labels)
                     drawText(label, topLeft = Offset(0f, top + day * cell + (side - label.size.height) / 2))
                 }
                 var free = 0f
@@ -99,7 +99,7 @@ fun StudyHeatmap(log: StudyLog, today: LocalDate, modifier: Modifier = Modifier)
                     // Il mese sta sopra la settimana che ne contiene il primo giorno.
                     val month = (0L..6L).map(start::plusDays).firstOrNull { it.dayOfMonth == 1 }
                     if (month != null) {
-                        val label = text.measure(month.format(DateTimeFormatter.ofPattern("MMM", locale)), labels)
+                        val label = text.measure(month.show("MMM", locale), labels)
                         val x = left + week * cell
                         if (x >= free && x + label.size.width <= size.width) {
                             drawText(label, topLeft = Offset(x, 0f))
@@ -121,15 +121,18 @@ fun StudyHeatmap(log: StudyLog, today: LocalDate, modifier: Modifier = Modifier)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             val day = picked ?: today
             Text(
-                "${day.format(DateTimeFormatter.ofPattern("EEEE d MMMM", locale))}: " +
-                    if (log.on(day) == 0) "niente studio" else formatMinutes(log.on(day)),
+                stringResource(
+                    R.string.day_total,
+                    day.showDate("EEEEdMMMM", locale),
+                    if (log.on(day) == 0) stringResource(R.string.no_study) else minutesText(log.on(day)),
+                ),
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
             )
-            Text("Meno", style = labels)
+            Text(stringResource(R.string.less), style = labels)
             for (level in 0..4) Box(Modifier.size(12.dp).background(levelColor(colors, level), RoundedCornerShape(3.dp)))
-            Text("Più", style = labels)
+            Text(stringResource(R.string.more), style = labels)
         }
     }
 }

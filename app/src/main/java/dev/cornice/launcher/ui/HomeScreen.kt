@@ -36,6 +36,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.res.stringResource
+import dev.cornice.launcher.R
 import kotlin.math.abs
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
@@ -196,7 +198,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                     Button(
                         onClick = actions.becomeDefault,
                         modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp),
-                    ) { Text("Usa Cornice come schermata Home") }
+                    ) { Text(stringResource(R.string.become_default)) }
                 }
 
                 AnimatedVisibility(

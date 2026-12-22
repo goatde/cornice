@@ -21,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -29,7 +31,6 @@ import androidx.compose.ui.unit.sp
 import dev.cornice.launcher.R
 import dev.cornice.launcher.focus.FocusState
 import dev.cornice.launcher.focus.Phase
-import dev.cornice.launcher.focus.formatMinutes
 
 fun formatRemaining(ms: Long): String {
     val seconds = (ms + 999) / 1000
@@ -61,30 +62,30 @@ fun FocusCard(
                 FocusRing(state, diameter = 168.dp)
                 FilledTonalButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) {
                     Icon(painterResource(R.drawable.ic_stop), null, Modifier.size(18.dp))
-                    Text("Ferma", Modifier.padding(start = 8.dp))
+                    Text(stringResource(R.string.stop), Modifier.padding(start = 8.dp))
                 }
             } else {
-                Text("Studio", style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.study), style = MaterialTheme.typography.headlineSmall)
                 Button(onClick = { onStart(Phase.STUDY, 50) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("50 minuti")
+                    Text(pluralStringResource(R.plurals.minutes, 50, 50))
                 }
                 FilledTonalButton(
                     onClick = { onStart(Phase.STUDY, 25) },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("25 minuti") }
+                ) { Text(pluralStringResource(R.plurals.minutes, 25, 25)) }
                 FilledTonalButton(
                     onClick = { onStart(Phase.BREAK, 10) },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Pausa da 10") }
+                ) { Text(stringResource(R.string.start_break, 10)) }
             }
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    "Oggi",
+                    stringResource(R.string.today),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    formatMinutes(todayMinutes),
+                    minutesText(todayMinutes),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -116,7 +117,7 @@ fun FocusRing(state: FocusState, diameter: Dp, modifier: Modifier = Modifier) {
                 ),
             )
             Text(
-                if (state.phase == Phase.STUDY) "studio" else "pausa",
+                if (state.phase == Phase.STUDY) stringResource(R.string.phase_study) else stringResource(R.string.phase_break),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

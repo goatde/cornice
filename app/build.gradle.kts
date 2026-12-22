@@ -49,6 +49,11 @@ android {
         }
     }
 
+    // La lingua si sceglie in Cornice: servono tutte e due anche installando da un bundle.
+    bundle {
+        language { enableSplit = false }
+    }
+
     buildFeatures {
         compose = true
         // L'interfaccia del servizio che Shizuku avvia con i poteri della shell.

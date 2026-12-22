@@ -10,7 +10,9 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.lifecycle.lifecycleScope
 import dev.cornice.launcher.config.ConfigFile
+import dev.cornice.launcher.config.Language
 import dev.cornice.launcher.config.OptionsStore
+import dev.cornice.launcher.config.renameChannels
 import dev.cornice.launcher.panel.PresenceService
 import dev.cornice.launcher.ui.SettingsActions
 import dev.cornice.launcher.ui.SettingsState
@@ -118,6 +120,8 @@ class MainActivity : ComponentActivity() {
         OptionsStore.restore(this)
         FocusTimer.restore(this)
         WallpaperPalette.restore(this)
+        renameChannels(this)
+        if (Language.applyPending(this)) model.toggleSettings()
         home.restoreState(savedInstanceState)
         panel.restoreState(savedInstanceState)
         home.cleanUp()

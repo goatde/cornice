@@ -1,5 +1,6 @@
 package dev.cornice.launcher.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -35,9 +36,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.cornice.launcher.R
 import dev.cornice.launcher.wallpaper.Wallpaper
 import android.net.Uri
 
@@ -52,7 +55,7 @@ data class WallpaperState(
     val failed: Boolean = false,
     val themedIcons: Boolean = true,
     /** L'esito dell'ultimo ripristino della configurazione. */
-    val configMessage: String? = null,
+    @param:StringRes val configMessage: Int? = null,
 )
 
 class WallpaperActions(
@@ -76,9 +79,9 @@ fun WallpaperPicker(state: WallpaperState, actions: WallpaperActions, modifier: 
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Sfondi", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.wallpapers), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
                 if (state.hasFolder) {
-                    FilledTonalButton(onClick = actions.pickFolder) { Text("Cambia cartella") }
+                    FilledTonalButton(onClick = actions.pickFolder) { Text(stringResource(R.string.change_folder)) }
                 }
             }
 
@@ -86,21 +89,21 @@ fun WallpaperPicker(state: WallpaperState, actions: WallpaperActions, modifier: 
             Box(Modifier.fillMaxWidth().height(172.dp), contentAlignment = Alignment.Center) {
                 when {
                     !state.hasFolder -> Message(
-                        "Metti i tuoi sfondi in una cartella, per esempio Immagini/Sfondi, e sceglila qui.",
-                        "Scegli la cartella",
+                        stringResource(R.string.wallpaper_folder_hint),
+                        stringResource(R.string.choose_folder),
                         actions.pickFolder,
                     )
                     items == null -> Message(
-                        "La cartella non è più leggibile.", "Scegline un'altra", actions.pickFolder,
+                        stringResource(R.string.folder_unreadable), stringResource(R.string.choose_another), actions.pickFolder,
                     )
                     items.isNotEmpty() -> Carousel(items, state, actions)
                     state.loading -> CircularProgressIndicator()
-                    else -> Message("In questa cartella non ci sono immagini.", null) { }
+                    else -> Message(stringResource(R.string.folder_empty), null) { }
                 }
             }
             if (state.failed) {
                 Text(
-                    "Non sono riuscito a impostare questo sfondo.",
+                    stringResource(R.string.wallpaper_failed),
                     Modifier.fillMaxWidth().padding(bottom = 8.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
@@ -158,7 +161,7 @@ private fun WallpaperTile(item: Wallpaper, selected: Boolean, applying: Boolean,
         Modifier
             .width(height * 1.6f)
             .clip(shape)
-            .clickable(onClickLabel = "Usa come sfondo") { actions.apply(item) },
+            .clickable(onClickLabel = stringResource(R.string.use_as_wallpaper)) { actions.apply(item) },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

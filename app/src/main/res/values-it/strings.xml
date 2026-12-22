@@ -1,0 +1,192 @@
+<resources>
+    <!-- Language -->
+    <!-- The language of this file: dates follow it. -->
+    <string name="language_code">it</string>
+    <string name="language">Lingua</string>
+    <string name="language_system">Sistema</string>
+
+    <!-- Durations -->
+    <string name="duration_minutes">%1$d min</string>
+    <string name="duration_hours">%1$d h</string>
+    <string name="duration_hours_minutes">%1$d h %2$d min</string>
+    <plurals name="minutes">
+        <item quantity="one">%d minuto</item>
+        <item quantity="many">%d minuti</item>
+        <item quantity="other">%d minuti</item>
+    </plurals>
+    <plurals name="days">
+        <item quantity="one">%d giorno</item>
+        <item quantity="many">%d giorni</item>
+        <item quantity="other">%d giorni</item>
+    </plurals>
+
+    <!-- Common -->
+    <string name="today">Oggi</string>
+    <string name="last_7_days">Ultimi 7 giorni</string>
+    <string name="today_total">Oggi: %1$s</string>
+    <string name="week_total">Ultimi 7 giorni: %1$s</string>
+    <string name="allow">Consenti</string>
+    <string name="close">Chiudi</string>
+    <string name="remove">Rimuovi</string>
+    <string name="settings">Impostazioni</string>
+    <string name="battery_level">%1$d%%</string>
+    <string name="battery_level_charging">%1$d%%, in carica</string>
+
+    <!-- Study timer -->
+    <string name="study">Studio</string>
+    <string name="phase_study">studio</string>
+    <string name="phase_break">pausa</string>
+    <string name="start_break">Pausa da %1$d</string>
+    <string name="stop">Ferma</string>
+    <string name="study_timer">Timer di studio</string>
+    <string name="study_ended">Sessione finita</string>
+    <string name="study_ended_detail">Oggi: %1$s. Fai pausa.</string>
+    <string name="break_ended">Pausa finita</string>
+    <string name="break_ended_detail">Si ricomincia.</string>
+
+    <!-- Home screen -->
+    <string name="become_default">Usa Cornice come schermata Home</string>
+    <string name="all_apps">Tutte le app</string>
+    <string name="wallpapers_and_colors">Sfondi e colori</string>
+    <string name="cornice_settings">Impostazioni di Cornice</string>
+    <string name="open_panel">Apri il pannello</string>
+    <string name="charging">In carica</string>
+    <string name="search_apps">Cerca un\'app</string>
+    <string name="clear_search">Cancella</string>
+    <string name="no_apps_for">Nessuna app per “%1$s”</string>
+    <string name="empty_dock">Apri le app e tieni premuto per aggiungerle qui</string>
+    <string name="remove_from_dock">Togli dal dock</string>
+    <string name="add_to_dock">Metti nel dock</string>
+    <string name="app_info">Info app</string>
+    <string name="window_over_apps">Cornice sopra le app</string>
+
+    <!-- Workspaces -->
+    <string name="workspace">Workspace %1$d</string>
+    <string name="workspace_remove">Togli %1$s</string>
+    <string name="workspace_clear">Svuota</string>
+    <string name="home_key_description">Quando cambi workspace, Cornice preme il tasto Home al posto tuo per ridurre le finestre aperte. Non fa altro: non legge lo schermo e non vede cosa tocchi o scrivi.</string>
+
+    <!-- Wallpapers -->
+    <string name="wallpapers">Sfondi</string>
+    <string name="change_folder">Cambia cartella</string>
+    <string name="wallpaper_folder_hint">Metti i tuoi sfondi in una cartella, per esempio Immagini/Sfondi, e sceglila qui.</string>
+    <string name="choose_folder">Scegli la cartella</string>
+    <string name="folder_unreadable">La cartella non è più leggibile.</string>
+    <string name="choose_another">Scegline un\'altra</string>
+    <string name="folder_empty">In questa cartella non ci sono immagini.</string>
+    <string name="wallpaper_failed">Non sono riuscito a impostare questo sfondo.</string>
+    <string name="use_as_wallpaper">Usa come sfondo</string>
+
+    <!-- Widgets -->
+    <string name="widgets">Widget</string>
+    <string name="add">Aggiungi</string>
+    <string name="move_and_resize">Sposta e ridimensiona</string>
+    <string name="add_beside">Aggiungi qui accanto</string>
+    <string name="move">Sposta</string>
+    <string name="separate_page">Metti in una pagina a parte</string>
+    <string name="join_page">Unisci alla pagina sopra</string>
+    <string name="add_widget">Aggiungi un widget</string>
+    <string name="unlock_for_widgets">Sblocca per vedere i widget</string>
+
+    <!-- Now playing -->
+    <string name="now_playing">In riproduzione</string>
+    <string name="media_access">Musica nel pannello</string>
+    <string name="media_access_why">Per vedere cosa suona, Android chiede l\'accesso alle notifiche. Cornice non le legge.</string>
+    <string name="allow_access">Consenti l\'accesso</string>
+    <string name="unlock_to_allow">Sblocca il tablet per consentirlo.</string>
+    <string name="start_music">Fai partire la musica</string>
+    <string name="open_app">Apri %1$s</string>
+    <string name="change_output">Cambia uscita audio</string>
+    <string name="pause">Pausa</string>
+    <string name="resume">Riprendi</string>
+    <string name="previous">Precedente</string>
+    <string name="next">Successivo</string>
+    <string name="track_progress">Avanzamento del brano</string>
+    <string name="track_title">Titolo del brano</string>
+    <string name="output_other">Altro dispositivo</string>
+    <string name="output_tablet">Questo tablet</string>
+    <string name="output_headphones">Cuffie</string>
+
+    <!-- Panel -->
+    <string name="back_home">Torna alla Home</string>
+    <string name="study_today">Studio oggi: %1$s</string>
+    <string name="next_alarm">Sveglia: %1$s</string>
+    <string name="battery_detail">Batteria: %1$d%%</string>
+    <string name="battery_detail_charging">Batteria: %1$d%%, in carica</string>
+    <string name="swipe_for_widgets">Scorri in su per i widget</string>
+    <string name="enable_sensor">Spegni quando non c\'è nessuno</string>
+    <string name="screensaver_warning">Il salvaschermo di Android impedisce\nal pannello di spegnersi.</string>
+    <string name="open_settings">Apri le impostazioni</string>
+
+    <!-- Presence sensor -->
+    <string name="presence_sensor">Sensore di presenza</string>
+    <string name="sensor_running">Pannello attivo</string>
+    <string name="sensor_running_detail">La fotocamera controlla se c\'è qualcuno davanti</string>
+    <string name="stop_hidden">pannello non più in vista</string>
+    <string name="stop_battery_time">tempo a batteria finito</string>
+    <string name="stop_screen_off">schermo spento a batteria</string>
+    <string name="stop_no_camera">fotocamera non disponibile</string>
+    <string name="stop_at">%1$s, %2$s</string>
+
+    <!-- Settings: study -->
+    <string name="study_heatmap">Minuti di studio per giorno. Oggi: %1$s</string>
+    <string name="day_total">%1$s: %2$s</string>
+    <string name="no_study">niente studio</string>
+    <string name="less">Meno</string>
+    <string name="more">Più</string>
+    <string name="in_total">In tutto</string>
+    <string name="streak">Di fila</string>
+
+    <!-- Settings: appearance -->
+    <string name="appearance">Aspetto</string>
+    <string name="themed_icons">Icone a tema</string>
+    <string name="themed_icons_detail">Con i colori dello sfondo</string>
+    <string name="lock_wallpaper">Sfondo anche sul blocco</string>
+    <string name="lock_wallpaper_detail">Dal prossimo sfondo che scegli</string>
+    <string name="show_study">Studio nella Home</string>
+    <string name="show_study_detail">La colonna a destra</string>
+    <string name="choose_wallpaper">Scegli lo sfondo</string>
+
+    <!-- Settings: experimental -->
+    <string name="experimental">Sperimentale</string>
+    <string name="tiling">App affiancate</string>
+    <string name="tiling_detail">Fino a 3 app per workspace, con i pallini nella barra</string>
+    <string name="tiling_hint">Tieni premuto un pallino per togliere un\'app. Alcune app si adattano male alle finestre piccole.</string>
+    <string name="over_apps_why">Per aprire l\'elenco sopra le app serve il permesso di Android.</string>
+    <string name="shizuku_windows">Finestre con Shizuku</string>
+    <string name="shizuku_windows_detail">Riquadri che seguono il numero di app. Cambiando workspace le app di quello che lasci si chiudono, e tornando si riaprono</string>
+    <string name="separate_workspaces">Workspace separati</string>
+    <string name="separate_workspaces_detail">Senza Shizuku: cambiando workspace, le finestre degli altri si riducono</string>
+    <string name="accessibility_not_needed">Con Shizuku attivo le app degli altri workspace si chiudono: l\'accessibilità non serve.</string>
+    <string name="accessibility_off">Non ancora attivo: in Accessibilità accendi Cornice. Serve solo a premere il tasto Home.</string>
+    <string name="open_accessibility">Apri Accessibilità</string>
+    <string name="shizuku_missing">Shizuku non è installato: le finestre restano nei posti fissi.</string>
+    <string name="shizuku_stopped">Shizuku non è avviato (dopo ogni riavvio va riavviato): le finestre restano nei posti fissi.</string>
+    <string name="shizuku_permission">Shizuku è avviato, manca il permesso per Cornice.</string>
+    <string name="give_permission">Dai il permesso</string>
+    <string name="shizuku_denied">Permesso negato: consentilo a Cornice dall\'app Shizuku.</string>
+    <string name="shizuku_starting">Shizuku: avvio in corso…</string>
+    <string name="shizuku_ready">Shizuku attivo.</string>
+
+    <!-- Settings: presence sensor -->
+    <string name="sensor_enabled">Attivo nel pannello</string>
+    <string name="sensor_enabled_detail">Spegne lo schermo se non c\'è nessuno e lo riaccende quando torni</string>
+    <string name="sensor_on_battery">A batteria, dopo che lo schermo si è spento</string>
+    <string name="off">Spento</string>
+    <string name="sensor_battery_note">In carica resta sempre attivo. A batteria consuma di più.</string>
+    <string name="last_stop">Ultimo stop: %1$s</string>
+
+    <!-- Settings: system -->
+    <string name="system">Sistema</string>
+    <string name="ram">RAM</string>
+    <string name="storage">Spazio</string>
+    <string name="battery">Batteria</string>
+    <string name="used_of">%1$s di %2$s</string>
+
+    <!-- Settings: home screen backup -->
+    <string name="backup">Copia della Home</string>
+    <string name="backup_detail">Dock, widget, colori, impostazioni e minuti di studio si salvano da soli in Documenti/Cornice.</string>
+    <string name="restore_home">Ripristina Home</string>
+    <string name="home_restored">Home ripristinata.</string>
+    <string name="config_unreadable">Questo file non è una configurazione di Cornice.</string>
+</resources>

@@ -25,12 +25,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
+import dev.cornice.launcher.R
 import dev.cornice.launcher.apps.AppEntry
 
 class WorkspaceState(val current: Int, val apps: List<List<AppEntry>>)
@@ -54,6 +56,7 @@ fun WorkspaceDots(state: WorkspaceState, actions: WorkspaceActions, modifier: Mo
     ) {
         state.apps.forEachIndexed { index, apps ->
             val active = index == state.current
+            val name = stringResource(R.string.workspace, index + 1)
             val height by animateDpAsState(if (active) 30.dp else 10.dp, label = "dot")
             val color by animateColorAsState(
                 when {
@@ -70,7 +73,7 @@ fun WorkspaceDots(state: WorkspaceState, actions: WorkspaceActions, modifier: Mo
                     .size(width = 40.dp, height = height + 26.dp)
                     .onGloballyPositioned { onScreen = IntRect(it.positionOnScreen().round(), it.size) }
                     .semantics {
-                        contentDescription = "Workspace ${index + 1}"
+                        contentDescription = name
                         selected = active
                     }
                     .combinedClickable(
@@ -95,7 +98,7 @@ fun WorkspaceDots(state: WorkspaceState, actions: WorkspaceActions, modifier: Mo
 @Composable
 fun DotMenuItems(index: Int, apps: List<AppEntry>, actions: WorkspaceActions) {
     apps.forEach { app ->
-        DropdownMenuItem(text = { Text("Togli ${app.label}") }, onClick = { actions.remove(app) })
+        DropdownMenuItem(text = { Text(stringResource(R.string.workspace_remove, app.label)) }, onClick = { actions.remove(app) })
     }
-    DropdownMenuItem(text = { Text("Svuota") }, onClick = { actions.clear(index) })
+    DropdownMenuItem(text = { Text(stringResource(R.string.workspace_clear)) }, onClick = { actions.clear(index) })
 }
