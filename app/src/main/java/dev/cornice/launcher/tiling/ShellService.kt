@@ -80,7 +80,7 @@ class ShellService : IShellWindows.Stub() {
     private fun search(type: Class<*>, name: String): Field {
         var current: Class<*>? = type
         while (current != null) {
-            runCatching { return current.getDeclaredField(name).apply { isAccessible = true } }
+            current.declaredFields.find { it.name == name }?.let { return it.apply { isAccessible = true } }
             current = current.superclass
         }
         throw NoSuchFieldException(name)

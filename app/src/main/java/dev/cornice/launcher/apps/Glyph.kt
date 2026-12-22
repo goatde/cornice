@@ -74,7 +74,10 @@ fun glyphAlpha(pixels: IntArray, size: Int): IntArray {
         }
     }
     // Il 98° percentile dei pixel pieni, così pochi pixel estremi non spengono tutto il resto.
-    val solid = distance.filterIndexed { i, _ -> alpha[i] > OPAQUE }.sorted()
+    val solid = FloatArray(alpha.count { it > OPAQUE })
+    var next = 0
+    for (i in distance.indices) if (alpha[i] > OPAQUE) solid[next++] = distance[i]
+    solid.sort()
     val strongest = solid[((solid.size - 1) * 0.98f).toInt()]
     if (strongest < FLAT) return alpha
     return IntArray(pixels.size) { i ->

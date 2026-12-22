@@ -1,5 +1,6 @@
 package dev.cornice.launcher.ui
 
+import android.util.SparseIntArray
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.slideInHorizontally
@@ -9,20 +10,21 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.LocalContentColor
@@ -35,29 +37,28 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.res.stringResource
-import dev.cornice.launcher.R
-import kotlin.math.abs
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import android.util.SparseIntArray
+import dev.cornice.launcher.R
 import dev.cornice.launcher.apps.AppEntry
-import dev.cornice.launcher.widgets.MEDIA_WIDGET
-import dev.cornice.launcher.widgets.PlacedWidget
 import dev.cornice.launcher.focus.FocusState
 import dev.cornice.launcher.focus.Phase
+import dev.cornice.launcher.tiling.ShellState
+import dev.cornice.launcher.widgets.MEDIA_WIDGET
+import dev.cornice.launcher.widgets.PlacedWidget
+import kotlin.math.abs
 
 class DrawerState(val open: Boolean, val apps: List<AppEntry>, val dockKeys: List<String>, val query: String)
 
@@ -160,24 +161,29 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                         )
                     },
             ) {
-                WidgetArea(
-                    state.widgets,
-                    state.widgetColors,
-                    actions.widgets,
-                    onBounds = { id, bounds -> if (bounds == null) widgetBounds.remove(id) else widgetBounds[id] = bounds },
-                    side = if (roomy) 240.dp else 0.dp,
-                    // I posti sopra e sotto lo studio, e ai lati del dock, sono liberi come gli altri.
-                    keep = remember(cardSize, dockSize, showStudy) {
-                        val dock = dockSize
-                        val card = cardSize
-                        if (dock == null || (showStudy && card == null)) null
-                        else listOfNotNull(
-                            Keep(dock, Alignment.BottomCenter),
-                            card?.takeIf { showStudy }?.let { Keep(it, Alignment.CenterEnd) },
-                        )
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                // Con Shizuku Cornice sa quali finestre sono aperte; senza, potrebbe averle chiuse l'utente.
+                val covered = state.settings.shell == ShellState.Ready && !state.settings.open &&
+                    state.workspaces?.let { it.apps[it.current].isNotEmpty() } == true
+                CompositionLocalProvider(LocalCovered provides covered) {
+                    WidgetArea(
+                        state.widgets,
+                        state.widgetColors,
+                        actions.widgets,
+                        onBounds = { id, bounds -> if (bounds == null) widgetBounds.remove(id) else widgetBounds[id] = bounds },
+                        side = if (roomy) 240.dp else 0.dp,
+                        // I posti sopra e sotto lo studio, e ai lati del dock, sono liberi come gli altri.
+                        keep = remember(cardSize, dockSize, showStudy) {
+                            val dock = dockSize
+                            val card = cardSize
+                            if (dock == null || (showStudy && card == null)) null
+                            else listOfNotNull(
+                                Keep(dock, Alignment.BottomCenter),
+                                card?.takeIf { showStudy }?.let { Keep(it, Alignment.CenterEnd) },
+                            )
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
 
                 AnimatedVisibility(
                     visible = clear && showStudy,

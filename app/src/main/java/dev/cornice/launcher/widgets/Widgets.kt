@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import androidx.compose.runtime.Immutable
 import androidx.core.content.edit
+import dev.cornice.launcher.config.SavedWidget
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -188,6 +189,11 @@ class WidgetStore(context: Context, name: String = "widgets") {
     fun load(): List<PlacedWidget> = parseWidgets(prefs.getString("items", null).orEmpty())
 
     fun save(widgets: List<PlacedWidget>) = prefs.edit { putString("items", formatWidgets(widgets)) }
+
+    /** I widget di un ripristino la cui app qui non c'è. */
+    var absent: List<SavedWidget>
+        get() = prefs.getString("absent", null)?.split('\n')?.mapNotNull(::decodeSaved).orEmpty()
+        set(value) = prefs.edit { putString("absent", value.joinToString("\n", transform = ::encodeSaved)) }
 }
 
 fun formatWidgets(widgets: List<PlacedWidget>) =
@@ -226,6 +232,8 @@ class WidgetView(context: Context) : AppWidgetHostView(context) {
     }
 
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        // Un gesto nuovo riparte da zero, anche se la fine di quello prima è andata al widget.
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) longPressed = false
         if (longPressed) return true
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {

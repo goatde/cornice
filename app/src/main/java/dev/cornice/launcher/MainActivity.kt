@@ -272,6 +272,7 @@ class MainActivity : ComponentActivity() {
             val shell by Shell.state.collectAsStateWithLifecycle()
             val dock = remember(model.apps, model.dockKeys) { model.dock }
             val seeds by WallpaperPalette.seeds.collectAsStateWithLifecycle()
+            val widgetColors = remember(seeds) { seeds?.let(::systemColors) }
 
             // Una Home non si chiude: "indietro" serve solo a richiudere i pannelli.
             BackHandler { closePanels() }
@@ -307,7 +308,7 @@ class MainActivity : ComponentActivity() {
                             null
                         },
                         widgets = home.widgets,
-                        widgetColors = seeds?.let(::systemColors),
+                        widgetColors = widgetColors,
                         widgetPickerOpen = home.pickerOpen,
                         widgetChoices = home.choices,
                     ),

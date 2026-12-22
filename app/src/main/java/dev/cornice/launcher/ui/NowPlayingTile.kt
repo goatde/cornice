@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +89,9 @@ import kotlin.math.sin
 private const val WAVE_PERIOD_MS = 1_600L
 /** Come l'anello del timer: circa 30 disegni al secondo bastano. */
 private const val WAVE_PAUSE_MS = 24L
+
+/** Vero quando le finestre delle app coprono la Home: un'animazione che non si vede toglie CPU a loro. */
+val LocalCovered = compositionLocalOf { false }
 
 /** Cosa sta suonando, con la copertina a tutto riquadro, come il lettore di Android. */
 @Composable
@@ -293,8 +297,9 @@ private fun WavyProgress(playhead: Playhead, canSeek: Boolean, onSeek: (Float) -
     var dragged by remember { mutableStateOf<Float?>(null) }
     var phase by remember { mutableFloatStateOf(0f) }
     val height by animateFloatAsState(if (playhead.playing) 1f else 0f, label = "wave")
-    LaunchedEffect(playhead.playing) {
-        if (!playhead.playing) return@LaunchedEffect
+    val covered = LocalCovered.current
+    LaunchedEffect(playhead.playing, covered) {
+        if (!playhead.playing || covered) return@LaunchedEffect
         while (true) {
             withFrameMillis { phase = (it % WAVE_PERIOD_MS).toFloat() / WAVE_PERIOD_MS }
             delay(WAVE_PAUSE_MS)

@@ -134,6 +134,8 @@ fun nowPlaying(context: Context): Flow<MediaStatus> {
     val audio = app.getSystemService(AudioManager::class.java)
     val glyphs = HashMap<String, ImageBitmap?>()
     var artwork: Artwork? = null
+    // Fuori dal flusso come [artwork]: ripartendo da zero a ogni ritorno, darebbe a un brano la copertina di prima.
+    var version = 0
 
     return callbackFlow {
         val component = MediaAccess.component(app)
@@ -145,7 +147,6 @@ fun nowPlaying(context: Context): Flow<MediaStatus> {
         val sessions = app.getSystemService(MediaSessionManager::class.java)
         val main = Handler(Looper.getMainLooper())
         val watched = LinkedHashMap<MediaController, MediaController.Callback>()
-        var version = 0
 
         fun publish() {
             // Chi suona adesso; se è tutto in pausa, la sessione usata per ultima.
@@ -193,7 +194,7 @@ fun nowPlaying(context: Context): Flow<MediaStatus> {
             audio.unregisterAudioDeviceCallback(onDevices)
             watched.forEach { (controller, callback) -> controller.unregisterCallback(callback) }
         }
-    }.conflate().map { snapshot ->
+    }.flowOn(Dispatchers.Main.immediate).conflate().map { snapshot -> // I callback arrivano lì: anche il primo giro.
         if (snapshot == null) return@map MediaStatus.NoAccess
         val controller = snapshot.controller ?: return@map resting(app)
         val metadata = snapshot.metadata ?: return@map resting(app)

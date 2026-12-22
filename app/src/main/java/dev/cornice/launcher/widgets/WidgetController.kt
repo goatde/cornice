@@ -122,7 +122,11 @@ class WidgetController(
         out.putBoolean(restoringKey, restoring)
     }
 
-    fun start() = host.startListening()
+    fun start() {
+        // Un ripristino fatto dalla Home può aver cambiato i widget del pannello rimasto aperto dietro.
+        widgets = store.load()
+        host.startListening()
+    }
 
     fun stop() = host.stopListening()
 
@@ -158,9 +162,10 @@ class WidgetController(
     }
 
     /** I widget per il file di configurazione, letti dal disco: un'altra Activity può averli cambiati. */
-    fun saved(): List<SavedWidget> = store.load().mapNotNull { widget ->
-        providerOf(widget)?.let { SavedWidget(it, widget.cells) }
-    }
+    fun saved(): List<SavedWidget> = withAbsent(
+        store.load().mapNotNull { widget -> providerOf(widget)?.let { SavedWidget(it, widget.cells) } },
+        store.absent,
+    )
 
     private fun providerOf(widget: PlacedWidget): String? =
         BUILT_IN[builtInKind(widget.id)] ?: manager.getAppWidgetInfo(widget.id)?.provider?.flattenToString()
@@ -210,6 +215,7 @@ class WidgetController(
         widgets = store.load()
         // Se ci sono già dei widget, i posti salvati potrebbero essere occupati.
         val empty = widgets.isEmpty()
+        store.absent = emptyList()
         queue.clear()
         missing(saved, widgets.mapNotNull(::providerOf)).mapTo(queue) { if (empty) it else it.copy(cells = null) }
     }
@@ -225,9 +231,13 @@ class WidgetController(
         while (pending == AppWidgetManager.INVALID_APPWIDGET_ID) {
             val item = queue.removeFirstOrNull() ?: break
             val kind = BUILT_IN.entries.find { it.value == item.provider }?.key
-            // I widget di app mancanti si saltano.
-            if (kind != null) newBuiltIn(kind, item.cells)?.let { save(widgets + it) }
-            else installed(item.provider)?.let { add(it, item.cells) }
+            if (kind != null) {
+                newBuiltIn(kind, item.cells)?.let { save(widgets + it) }
+                continue
+            }
+            val info = installed(item.provider)
+            // L'app manca: il widget resta nel file, per il prossimo ripristino.
+            if (info != null) add(info, item.cells) else store.absent += item
         }
         if (pending == AppWidgetManager.INVALID_APPWIDGET_ID && restoring) {
             restoring = false

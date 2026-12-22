@@ -127,11 +127,12 @@ object ConfigFile {
             val chosen = prefs.getString("file", null)?.let(Uri::parse)
             if (chosen != null) {
                 try {
-                    resolver.openOutputStream(chosen, "wt")?.use { it.write(text.toByteArray()) }
+                    write(context, chosen, text)
                     prefs.edit().putString("last", text).apply()
                     return@withContext
-                } catch (_: Exception) {
+                } catch (e: Exception) {
                     // File spostato o permesso perso: si torna alla cartella di sempre.
+                    Log.w(TAG, "File scelto non scrivibile: ${e.javaClass.simpleName}")
                     prefs.edit().remove("file").apply()
                 }
             }
@@ -144,13 +145,16 @@ object ConfigFile {
                     put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
                 },
             ) ?: return@withContext
-            resolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) }
+            write(context, uri, text)
             prefs.edit().putString("last", text).apply()
         } catch (e: Exception) {
             // Memoria piena o archivio non disponibile: la Home funziona lo stesso.
             Log.w(TAG, "Salvataggio non riuscito: ${e.javaClass.simpleName}")
         }
     }
+
+    private fun write(context: Context, uri: Uri, text: String) =
+        checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(text.toByteArray()) }
 
     /** Solo il file scritto da questa installazione: gli altri MediaStore non li mostra. */
     private fun find(context: Context, collection: Uri): Uri? =

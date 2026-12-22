@@ -142,7 +142,7 @@ class PanelActivity : ComponentActivity() {
                     onExit = ::finish,
                     widgets = PanelWidgets(
                         pages = widgets.pages,
-                        colors = seeds?.let(::systemColors),
+                        colors = remember(seeds) { seeds?.let(::systemColors) },
                         unlocked = unlocked,
                         pickerOpen = widgets.pickerOpen,
                         choices = widgets.choices,

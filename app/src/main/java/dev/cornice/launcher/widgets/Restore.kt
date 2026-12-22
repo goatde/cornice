@@ -11,6 +11,16 @@ fun missing(saved: List<SavedWidget>, present: List<String>): List<SavedWidget> 
     return saved.filterNot { left.remove(it.provider) }
 }
 
+/**
+ * I widget da scrivere nel file: quelli presenti, più quelli di un ripristino la cui app non è ancora installata
+ * ([absent]). Senza, il primo salvataggio li cancellerebbe dal file da cui venivano. Un posto ormai occupato si perde.
+ */
+fun withAbsent(present: List<SavedWidget>, absent: List<SavedWidget>): List<SavedWidget> =
+    present + missing(absent, present.map { it.provider }).map { widget ->
+        val taken = widget.cells?.let { cells -> present.any { it.cells?.overlaps(cells) == true } } == true
+        if (taken) widget.copy(cells = null) else widget
+    }
+
 /** Un widget in coda come testo: la coda deve sopravvivere all'Activity, che Android può chiudere. */
 fun encodeSaved(widget: SavedWidget) = "${widget.provider}|${widget.cells?.let(::formatCells) ?: "-"}"
 
