@@ -68,6 +68,44 @@ class WidgetGridTest {
         assertTrue(dock.col > 0 && dock.right < home.columns)
     }
 
+    private val study = Cells(8, 1, 2, 4)
+    private val small: (Int) -> Pair<Int, Int> = { 2 to 1 }
+
+    @Test
+    fun widgetsStayWhereTheyWereSavedWhenThereIsRoom() {
+        val saved = mapOf(1 to Cells(0, 0, 3, 2), 2 to Cells(5, 3, 3, 3))
+        assertEquals(saved, grid.arrange(saved, listOf(study), small))
+    }
+
+    @Test
+    fun aCoveredWidgetMovesToTheNearestFreePlace() {
+        val saved = mapOf(1 to Cells(7, 2, 3, 2), 2 to Cells(0, 0, 3, 2))
+        val shown = grid.arrange(saved, listOf(study), small)
+        assertEquals(Cells(5, 2, 3, 2), shown[1])
+        assertEquals(saved[2], shown[2])
+    }
+
+    @Test
+    fun aSmallerScreenLeavesNoWidgetOnTopOfAnother() {
+        val narrow = WidgetGrid.fit(600f, 1000f)
+        val blocked = listOf(Cells(4, 4, 2, 3), Cells(1, 9, 4, 1))
+        val saved = mapOf(1 to Cells(0, 0, 4, 3), 2 to Cells(9, 0, 4, 3), 3 to Cells(9, 5, 4, 2), 4 to Cells(0, 5, 4, 2))
+        val shown = narrow.arrange(saved, blocked, small)
+        assertEquals(saved.keys, shown.keys)
+        val all = blocked + shown.values
+        all.forEachIndexed { i, a -> all.drop(i + 1).forEach { assertFalse("$a $it", a.overlaps(it)) } }
+        assertTrue(shown.values.all(narrow::fits))
+    }
+
+    @Test
+    fun aWidgetShrinksOnlyDownToItsMinimum() {
+        // Restano libere solo le due colonne di sinistra.
+        val blocked = listOf(Cells(2, 0, 8, 6))
+        val saved = mapOf(1 to Cells(4, 1, 4, 2))
+        assertEquals(2, grid.arrange(saved, blocked) { 2 to 1 }[1]!!.cols)
+        assertEquals(saved, grid.arrange(saved, blocked) { 3 to 1 })
+    }
+
     @Test
     fun rectanglesOutsideTheGridCoverNothing() {
         assertNull(grid.covered(0f, 601f, 100f, 700f))

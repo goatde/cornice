@@ -87,6 +87,7 @@ import dev.cornice.launcher.widgets.SpanLimits
 import dev.cornice.launcher.widgets.TIMER_WIDGET
 import dev.cornice.launcher.widgets.WidgetGrid
 import dev.cornice.launcher.widgets.WidgetView
+import dev.cornice.launcher.widgets.builtInKind
 import dev.cornice.launcher.widgets.isMedia
 import dev.cornice.launcher.widgets.naturalSize
 import kotlin.math.roundToInt
@@ -165,11 +166,20 @@ fun WidgetArea(
             }
         }
         var editing by remember { mutableStateOf<Int?>(null) }
+        // Le celle in cui ogni widget si vede: di solito quelle salvate.
+        val shown = remember(widgets, grid, blocked) {
+            val saved = widgets.mapNotNull { widget -> widget.cells?.let { widget.id to it } }.toMap()
+            grid.arrange(saved, blocked) { id ->
+                val limits = if (builtInKind(id) != null) grid.mediaLimits()
+                else actions.info(id)?.let { grid.limits(it, density) }
+                limits?.let { it.cols.first to it.rows.first } ?: (1 to 1)
+            }
+        }
 
         // I widget appena aggiunti, o ripristinati senza posizione, vanno nel primo posto libero.
-        LaunchedEffect(widgets, grid, blocked) {
+        LaunchedEffect(widgets, shown) {
             if (keep == null) return@LaunchedEffect
-            val taken = (blocked + widgets.mapNotNull { it.cells?.let(grid::clamp) }).toMutableList()
+            val taken = (blocked + shown.values).toMutableList()
             widgets.filter { it.cells == null }.forEach { widget ->
                 val limits = if (widget.isMedia()) grid.mediaLimits()
                 else grid.limits(actions.info(widget.id) ?: return@forEach, density)
@@ -187,14 +197,13 @@ fun WidgetArea(
         }
 
         widgets.forEach { widget ->
-            val cells = widget.cells?.let(grid::clamp) ?: return@forEach
+            val cells = shown[widget.id] ?: return@forEach
             key(widget.id) {
                 HostedWidget(
                     widget = widget,
                     cells = cells,
                     grid = grid,
-                    others = blocked +
-                        widgets.filter { it.id != widget.id }.mapNotNull { it.cells?.let(grid::clamp) },
+                    others = blocked + (shown - widget.id).values,
                     editing = editing == widget.id,
                     onEdit = { editing = if (it) widget.id else null },
                     colors = colors,

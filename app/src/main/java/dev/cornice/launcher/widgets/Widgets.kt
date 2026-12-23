@@ -118,6 +118,40 @@ data class WidgetGrid(val columns: Int, val rows: Int, val cellWidth: Float, val
         return null
     }
 
+    /**
+     * Dove mostrare i widget su questo schermo. Il posto salvato può essere stato scelto con un altro verso o su un
+     * altro tablet: chi finirebbe sotto un pannello o sopra un altro widget va nel posto libero più vicino, più
+     * piccolo se serve, fino a [smallest] (colonne e righe). I posti salvati non cambiano: tornando allo schermo di
+     * prima ognuno riprende il suo.
+     */
+    fun arrange(saved: Map<Int, Cells>, blocked: List<Cells>, smallest: (Int) -> Pair<Int, Int>): Map<Int, Cells> {
+        val shown = mutableMapOf<Int, Cells>()
+        fun free(cells: Cells) = (blocked + shown.values).none(cells::overlaps)
+        // Prima chi può restare dov'è: gli altri si adattano a loro.
+        val (inside, outside) = saved.entries.partition { fits(it.value) }
+        val displaced = (inside + outside).filter { (id, cells) ->
+            val wanted = clamp(cells)
+            if (free(wanted)) shown[id] = wanted
+            id !in shown
+        }
+        displaced.forEach { (id, cells) ->
+            val wanted = clamp(cells)
+            val (minCols, minRows) = smallest(id)
+            val sizes = (wanted.cols downTo minCols.coerceIn(1, wanted.cols)).flatMap { cols ->
+                (wanted.rows downTo minRows.coerceIn(1, wanted.rows)).map { rows -> cols to rows }
+            }.sortedByDescending { (cols, rows) -> cols * rows }
+            // Senza posto neanche da piccolo resta dov'era: coperto, ma non perso.
+            shown[id] = sizes.firstNotNullOfOrNull { (cols, rows) -> nearest(wanted, cols, rows, ::free) } ?: wanted
+        }
+        return shown
+    }
+
+    /** Il posto libero di [cols] per [rows] celle con il centro più vicino a quello di [wanted]. */
+    private fun nearest(wanted: Cells, cols: Int, rows: Int, free: (Cells) -> Boolean): Cells? =
+        (0..this.rows - rows).flatMap { row -> (0..columns - cols).map { col -> Cells(col, row, cols, rows) } }
+            .filter(free)
+            .minByOrNull { hypot((it.col + it.right - wanted.col - wanted.right).toFloat(), (it.row + it.bottom - wanted.row - wanted.bottom).toFloat()) }
+
     /** I limiti di un widget in celle, dai minimi e massimi che dichiara. */
     fun limits(info: AppWidgetProviderInfo, density: Float): SpanLimits {
         val natural = info.naturalSize(density)
