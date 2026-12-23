@@ -151,7 +151,9 @@ object ConfigFile {
                 },
             ) ?: return@withContext
             write(context, uri, text)
-            prefs.edit().putString("last", text).apply()
+            // Accanto al file di un'altra installazione Android gli cambia nome, "(1)": cercandolo per nome non si
+            // ritroverebbe, e a ogni modifica se ne creerebbe uno nuovo.
+            prefs.edit().putString("last", text).putString("file", uri.toString()).apply()
         } catch (e: Exception) {
             // Memoria piena o archivio non disponibile: la Home funziona lo stesso.
             Log.w(TAG, "Salvataggio non riuscito: ${e.javaClass.simpleName}")

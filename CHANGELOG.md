@@ -19,6 +19,8 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 - Turning the tablet, or restoring the home screen on a tablet with a different screen, could leave widgets
   under the study column or on top of each other. They now move to the nearest free place, smaller if needed,
   and go back to their own when you turn the tablet back.
+- With a configuration file left by an earlier installation, Cornice made a new numbered copy at every change.
+  It now keeps writing to the same one.
 
 ## 1.0.0
 
