@@ -22,8 +22,8 @@ android {
         minSdk = 34
         // Play Protect blocca gli APK con un target di oltre due versioni sotto l'Android attuale.
         targetSdk = 37
-        versionCode = 44
-        versionName = "1.0.1-dev"
+        versionCode = 45
+        versionName = "1.1.0-dev"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 

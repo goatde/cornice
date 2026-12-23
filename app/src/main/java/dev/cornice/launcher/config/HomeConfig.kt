@@ -8,6 +8,7 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
+import dev.cornice.launcher.focus.FocusSettings
 import dev.cornice.launcher.focus.StudyLog
 import dev.cornice.launcher.wallpaper.Seeds
 import dev.cornice.launcher.widgets.Cells
@@ -37,6 +38,8 @@ data class HomeConfig(
     val study: StudyLog = StudyLog(),
     /** null nei primi file: restano le impostazioni attuali. */
     val options: Options? = null,
+    /** Le scelte del timer; null nei file di prima che si potessero cambiare. */
+    val timer: FocusSettings? = null,
 ) {
     fun toJson(): String = JSONObject()
         .put("format", FORMAT)
@@ -47,6 +50,7 @@ data class HomeConfig(
         .apply { seeds?.let { put("palette", JSONObject().put("accent", it.accent).put("base", it.base)) } }
         .put("study", JSONObject().apply { study.days.toSortedMap().forEach { (day, minutes) -> put(day.toString(), minutes) } })
         .apply { options?.let { put("options", it.toJson()) } }
+        .apply { timer?.let { put("timer", it.toJson()) } }
         .toString(2)
 
     companion object {
@@ -86,6 +90,7 @@ data class HomeConfig(
                     seeds = json.optJSONObject("palette")?.let { Seeds(it.getInt("accent"), it.getInt("base")) },
                     study = parseStudy(json.optJSONObject("study")),
                     options = json.optJSONObject("options")?.let(Options::fromJson),
+                    timer = json.optJSONObject("timer")?.let(FocusSettings::fromJson),
                 )
             }
         } catch (_: org.json.JSONException) {

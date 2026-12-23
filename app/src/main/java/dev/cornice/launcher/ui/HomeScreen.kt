@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.cornice.launcher.R
 import dev.cornice.launcher.apps.AppEntry
+import dev.cornice.launcher.focus.FocusSettings
 import dev.cornice.launcher.focus.FocusState
 import dev.cornice.launcher.focus.Phase
 import dev.cornice.launcher.tiling.ShellState
@@ -71,6 +72,7 @@ data class HomeState(
     val drawerOverApps: Boolean,
     val focus: FocusState,
     val todayMinutes: Int,
+    val timer: FocusSettings,
     val isDefaultLauncher: Boolean,
     val wallpapers: WallpaperState,
     val settings: SettingsState,
@@ -194,6 +196,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                     FocusCard(
                         state = state.focus,
                         todayMinutes = state.todayMinutes,
+                        settings = state.timer,
                         onStart = actions.startFocus,
                         onStop = actions.stopFocus,
                         modifier = Modifier.onSizeChanged { cardSize = it },

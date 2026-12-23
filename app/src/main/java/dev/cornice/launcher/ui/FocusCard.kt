@@ -29,8 +29,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.cornice.launcher.R
+import dev.cornice.launcher.focus.FocusSettings
 import dev.cornice.launcher.focus.FocusState
 import dev.cornice.launcher.focus.Phase
+import dev.cornice.launcher.focus.breakMinutes
+import dev.cornice.launcher.focus.otherStudy
 
 fun formatRemaining(ms: Long): String {
     val seconds = (ms + 999) / 1000
@@ -41,6 +44,7 @@ fun formatRemaining(ms: Long): String {
 fun FocusCard(
     state: FocusState,
     todayMinutes: Int,
+    settings: FocusSettings,
     onStart: (Phase, Int) -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
@@ -66,17 +70,18 @@ fun FocusCard(
                 }
             } else {
                 Text(stringResource(R.string.study), style = MaterialTheme.typography.headlineSmall)
-                Button(onClick = { onStart(Phase.STUDY, 50) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(pluralStringResource(R.plurals.minutes, 50, 50))
+                Button(onClick = { onStart(Phase.STUDY, settings.study) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(pluralStringResource(R.plurals.minutes, settings.study, settings.study))
                 }
                 FilledTonalButton(
-                    onClick = { onStart(Phase.STUDY, 25) },
+                    onClick = { onStart(Phase.STUDY, settings.otherStudy()) },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(pluralStringResource(R.plurals.minutes, 25, 25)) }
+                ) { Text(pluralStringResource(R.plurals.minutes, settings.otherStudy(), settings.otherStudy())) }
+                val pause = state.breakMinutes(System.currentTimeMillis(), settings)
                 FilledTonalButton(
-                    onClick = { onStart(Phase.BREAK, 10) },
+                    onClick = { onStart(Phase.BREAK, pause) },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.start_break, 10)) }
+                ) { Text(stringResource(R.string.start_break, pause)) }
             }
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(

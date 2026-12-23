@@ -19,6 +19,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.cornice.launcher.config.OptionsStore
+import dev.cornice.launcher.focus.FocusSettingsStore
 import dev.cornice.launcher.focus.FocusTimer
 import dev.cornice.launcher.focus.Phase
 import dev.cornice.launcher.ui.CorniceTheme
@@ -68,6 +70,12 @@ class PanelActivity : ComponentActivity() {
     /** I widget sono già pronti: tornando in vista la fotocamera non deve più aspettarli. */
     private var loaded = false
     private var screensaverOn by mutableStateOf(false)
+    /** Quante volte il pannello è stato aperto per il timer. */
+    private var timerOpened by mutableIntStateOf(0)
+    /** Aperto da solo per la pausa: quando si ricomincia a studiare si toglie, e torna quello che c'era sotto. */
+    private var openedByBreak = false
+    /** L'utente è uscito dal pannello, che però è ancora vivo sotto le altre app. */
+    private var left = true
 
     private val requestCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         sensorAllowed = granted
@@ -84,6 +92,17 @@ class PanelActivity : ComponentActivity() {
         FocusTimer.start(this, phase, minutes)
     }
 
+    private fun readIntent(intent: Intent) {
+        if (!intent.getBooleanExtra(EXTRA_TIMER, false)) return
+        timerOpened++
+        if (left) openedByBreak = intent.getBooleanExtra(EXTRA_ALONE, false)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        readIntent(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -96,6 +115,18 @@ class PanelActivity : ComponentActivity() {
         WallpaperPalette.restore(this)
         widgets.restoreState(savedInstanceState)
         widgets.cleanUp()
+        // Ricreato da Android l'intent è quello vecchio: il pannello non si è appena aperto per la pausa.
+        if (savedInstanceState != null) left = false
+        readIntent(intent)
+
+        lifecycleScope.launch {
+            FocusTimer.state.collect {
+                if (!openedByBreak || !it.running || it.phase != Phase.STUDY) return@collect
+                openedByBreak = false
+                // Da bloccato sotto c'è solo la schermata di blocco: meglio l'anello.
+                if (!keyguard.isKeyguardLocked) finish()
+            }
+        }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -126,7 +157,10 @@ class PanelActivity : ComponentActivity() {
             // Prima si chiude l'elenco dei widget; solo dopo "indietro" esce dal pannello.
             BackHandler(enabled = widgets.pickerOpen) { widgets.closePicker() }
 
-            CorniceTheme(dark = true) {
+            val timer by FocusSettingsStore.settings.collectAsStateWithLifecycle()
+            val pause = focus.running && focus.phase == Phase.BREAK
+
+            CorniceTheme(dark = true, tint = timer.breakColor.takeIf { pause }) {
                 PanelScreen(
                     PanelState(
                         now = now,
@@ -138,10 +172,14 @@ class PanelActivity : ComponentActivity() {
                         // Spento nelle impostazioni, il pannello non lo propone.
                         sensorAllowed = sensorAllowed || !options.presence,
                         screensaverOn = screensaverOn && options.presence,
+                        timer = timer,
+                        timerOpened = timerOpened,
                     ),
                     onEnableSensor = { requestCamera.launch(Manifest.permission.CAMERA) },
                     onScreensaver = ::openScreensaverSettings,
                     onExit = ::finish,
+                    onSkip = { FocusTimer.skip(this) },
+                    onExtend = { FocusTimer.extend(this) },
                     onLoaded = {
                         loaded = true
                         PresenceService.panelLoaded.value = true
@@ -235,6 +273,7 @@ class PanelActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         PresenceService.panelVisible = true
+        left = false
         PresenceService.panelLoaded.value = loaded
         _shown.value = true
         widgets.start()
@@ -252,11 +291,26 @@ class PanelActivity : ComponentActivity() {
         // A schermo spento i widget spariscono subito. Coperto da un'altra schermata, per esempio la
         // configurazione di un widget, si resta alla stessa pagina: al ritorno onStart ricontrolla.
         if (!screenOn) unlocked = false
+        left = screenOn
         // A schermo spento il servizio resta: decide lui se continuare. Se sei uscito, basta.
         if (isFinishing || screenOn) PresenceService.stop(this)
     }
 
     companion object {
+        private const val EXTRA_TIMER = "timer"
+        private const val EXTRA_ALONE = "alone"
+
+        /**
+         * Il pannello sull'anello, anche senza il widget del timer. [alone] se si apre da solo per la pausa: dallo
+         * sfondo Android lo permette quando Cornice è la Home o può stare sopra le altre app.
+         */
+        fun openTimer(context: Context, alone: Boolean) = context.startActivity(timerIntent(context, alone))
+
+        fun timerIntent(context: Context, alone: Boolean): Intent = Intent(context, PanelActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(EXTRA_TIMER, true)
+            .putExtra(EXTRA_ALONE, alone)
+
         private val _shown = MutableStateFlow(false)
         /** Il pannello in vista: la Home toglie di mezzo le finestre affiancate e le riapre dopo. */
         val shown: StateFlow<Boolean> = _shown.asStateFlow()

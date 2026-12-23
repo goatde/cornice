@@ -17,6 +17,12 @@ data class FocusState(
     val phase: Phase = Phase.STUDY,
     val startedAt: Long = 0,
     val endsAt: Long = 0,
+    /** Le sessioni finite nel ciclo in corso. */
+    val done: Int = 0,
+    /** Quando è finita l'ultima fase, a timer fermo. */
+    val endedAt: Long = 0,
+    /** Quanto dura una sessione in questo ciclo: chi parte con 25 minuti continua con 25. */
+    val study: Int = 0,
 ) {
     val running: Boolean get() = endsAt > 0
 
@@ -38,6 +44,7 @@ data class FocusState(
 object FocusTimer {
 
     private const val LATE_ALARM_MS = 60_000L
+    private const val EXTRA_MS = 5 * 60_000L
 
     private val _state = MutableStateFlow(FocusState())
     val state: StateFlow<FocusState> = _state.asStateFlow()
@@ -52,17 +59,21 @@ object FocusTimer {
     val history: StateFlow<StudyLog> = _history.asStateFlow()
 
     fun restore(context: Context, now: Long = System.currentTimeMillis()) {
+        FocusSettingsStore.restore(context)
         val p = prefs(context)
         val saved = FocusState(
             phase = Phase.entries[p.getInt("phase", 0)],
             startedAt = p.getLong("startedAt", 0),
             endsAt = p.getLong("endsAt", 0),
+            done = p.getInt("done", 0),
+            endedAt = p.getLong("endedAt", 0),
+            study = p.getInt("study", 0),
         )
         _state.value = saved
         refreshToday(context)
         when {
             !saved.running -> Unit
-            now > saved.endsAt + LATE_ALARM_MS -> close(context, now)
+            now > saved.endsAt + LATE_ALARM_MS -> finish(context, saved.endsAt)
             // Le sveglie non sopravvivono al riavvio: rimetterla non costa nulla.
             else -> schedule(context, saved.endsAt)
         }
@@ -70,7 +81,12 @@ object FocusTimer {
 
     fun start(context: Context, phase: Phase, minutes: Int, now: Long = System.currentTimeMillis()) {
         if (_state.value.running) stop(context, now)
-        val next = FocusState(phase, now, now + minutes * 60_000L)
+        val before = _state.value
+        val next = FocusState(
+            phase, now, now + minutes * 60_000L,
+            done = before.doneBy(now),
+            study = if (phase == Phase.STUDY) minutes else before.study,
+        )
         save(context, next)
         schedule(context, next.endsAt)
     }
@@ -79,20 +95,51 @@ object FocusTimer {
         context.getSystemService(AlarmManager::class.java)
             .setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarmIntent(context))
 
+    /** Fermarlo a mano chiude anche il ciclo. */
     fun stop(context: Context, now: Long = System.currentTimeMillis()) {
-        context.getSystemService(AlarmManager::class.java).cancel(alarmIntent(context))
-        close(context, now)
+        cancel(context)
+        credit(context, now)
+        save(context, FocusState(phase = _state.value.phase))
     }
 
-    /** Accredita i minuti, azzera il timer e restituisce la fase appena conclusa. */
-    fun close(context: Context, now: Long = System.currentTimeMillis()): Phase {
+    /** La fase è arrivata in fondo: accredita i minuti e restituisce quella appena conclusa. */
+    fun finish(context: Context, now: Long = System.currentTimeMillis()): Phase {
+        val ended = _state.value
+        credit(context, now)
+        save(context, ended.finished(now, FocusSettingsStore.settings.value.sessions))
+        return ended.phase
+    }
+
+    /** Passa subito alla fase dopo. */
+    fun skip(context: Context, now: Long = System.currentTimeMillis()) {
+        if (!_state.value.running) return
+        cancel(context)
+        finish(context, now)
+        val next = _state.value.next(now, FocusSettingsStore.settings.value)
+        start(context, next.phase, next.minutes, now)
+    }
+
+    /** Altri cinque minuti. */
+    fun extend(context: Context) {
+        val state = _state.value
+        if (!state.running) return
+        val longer = state.copy(endsAt = state.endsAt + EXTRA_MS)
+        save(context, longer)
+        schedule(context, longer.endsAt)
+    }
+
+    /** La prossima sessione del ciclo dura quanto dicono le impostazioni. */
+    fun forgetLength(context: Context) = save(context, _state.value.copy(study = 0))
+
+    private fun cancel(context: Context) =
+        context.getSystemService(AlarmManager::class.java).cancel(alarmIntent(context))
+
+    private fun credit(context: Context, now: Long) {
         val ended = _state.value
         val minutes = ended.studiedMinutes(now)
         // Il giorno è quello in cui la sessione è finita, anche se la si chiude il giorno dopo.
         if (minutes > 0) saveLog(context, log(context).add(dayOf(minOf(now, ended.endsAt)), minutes))
         refreshToday(context)
-        save(context, FocusState(phase = ended.phase))
-        return ended.phase
     }
 
     fun refreshToday(context: Context) {
@@ -124,6 +171,9 @@ object FocusTimer {
             putInt("phase", state.phase.ordinal)
             putLong("startedAt", state.startedAt)
             putLong("endsAt", state.endsAt)
+            putInt("done", state.done)
+            putLong("endedAt", state.endedAt)
+            putInt("study", state.study)
         }
     }
 

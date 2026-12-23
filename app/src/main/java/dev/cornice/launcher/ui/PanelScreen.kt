@@ -2,6 +2,10 @@ package dev.cornice.launcher.ui
 
 import android.util.SparseIntArray
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.alpha
@@ -73,6 +77,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import dev.cornice.launcher.R
+import dev.cornice.launcher.focus.FocusSettings
 import dev.cornice.launcher.focus.FocusState
 import dev.cornice.launcher.focus.Phase
 
@@ -126,6 +131,10 @@ data class PanelState(
     val nextAlarm: Long?,
     val sensorAllowed: Boolean,
     val screensaverOn: Boolean,
+    /** Le scelte del timer. */
+    val timer: FocusSettings = FocusSettings(),
+    /** Aperto per il timer: l'anello ha la sua pagina anche se il widget non c'è. Cresce a ogni apertura, 0 se no. */
+    val timerOpened: Int = 0,
 )
 
 @Composable
@@ -135,6 +144,8 @@ fun PanelScreen(
     onScreensaver: () -> Unit,
     onExit: () -> Unit,
     widgets: PanelWidgets,
+    onSkip: () -> Unit,
+    onExtend: () -> Unit,
     /** I widget sono pronti e il pannello è fermo: può partire il lavoro meno urgente. */
     onLoaded: () -> Unit,
 ) {
@@ -142,8 +153,10 @@ fun PanelScreen(
     // Da bloccato si vedono solo i widget di Cornice, timer e musica, come fa Android nella sua
     // schermata di blocco; poi una pagina che chiede lo sblocco. Se non ce ne sono c'è la prima
     // pagina, e scorrere chiede subito lo sblocco.
-    val shown = if (widgets.unlocked) widgets.pages
-    else widgets.pages.map { page -> page.filter { it.isBuiltIn() } }.filter { it.isNotEmpty() }
+    val guest = state.timerOpened > 0 && widgets.pages.none { page -> page.any { it.id == TIMER_WIDGET } }
+    val all = if (guest) widgets.pages + listOf(listOf(PlacedWidget(TIMER_WIDGET, null))) else widgets.pages
+    val shown = if (widgets.unlocked) all
+    else all.map { page -> page.filter { it.isBuiltIn() } }.filter { it.isNotEmpty() }
     val pages = if (widgets.unlocked || shown.isNotEmpty()) shown.size + 2 else 1
     val timerPage = shown.indexOfFirst { page -> page.any { it.id == TIMER_WIDGET } } + 1
     val count by rememberUpdatedState(pages)
@@ -165,6 +178,9 @@ fun PanelScreen(
             pager.animateScrollToPage(if (target < 0) 1 else target + 1)
         }
         openAfterUnlock = false
+    }
+    LaunchedEffect(state.timerOpened) {
+        if (state.timerOpened > 0 && timerPage > 0) pager.scrollToPage(timerPage)
     }
     // Un widget appena aggiunto o spostato si segue nella sua pagina, invece di restare dov'era.
     val places = widgets.pages.flatMapIndexed { page, tiles -> tiles.map { it.id to page } }.toMap()
@@ -197,11 +213,12 @@ fun PanelScreen(
     val hollow = morph * progress
     val centered = if (!alone) 0f else morph * (1f - abs(position - timerPage)).coerceIn(0f, 1f)
 
+    val background by animateColorAsState(MaterialTheme.colorScheme.surfaceContainerLowest, tween(700), label = "background")
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .drawBehind { drawRect(background) }
                 .pointerInput(pages) {
                     if (pages > 1) return@pointerInput
                     var done = false
@@ -333,6 +350,20 @@ fun PanelScreen(
                     visible = (hollow * 2f - 1f).coerceAtLeast(0f),
                     onStop = { if (state.focus.running) widgets.stopTimer() },
                 )
+            }
+
+            // Solo dove sotto l'orologio c'è posto: sulla prima pagina e su quella del timer da solo.
+            val room = pager.currentPage == 0 || (pager.currentPage == timerPage && alone)
+            AnimatedVisibility(
+                visible = state.focus.running && state.focus.phase == Phase.BREAK && room && !pager.isScrollInProgress,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                Row(Modifier.padding(bottom = 28.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FilledTonalButton(onExtend) { Text(stringResource(R.string.five_more)) }
+                    FilledTonalButton(onSkip) { Text(stringResource(R.string.skip_break)) }
+                }
             }
 
             PageDots(

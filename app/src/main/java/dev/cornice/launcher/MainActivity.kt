@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -40,7 +41,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.cornice.launcher.focus.FocusSettingsStore
 import dev.cornice.launcher.focus.FocusTimer
+import dev.cornice.launcher.focus.Phase
 import dev.cornice.launcher.panel.PanelActivity
 import dev.cornice.launcher.apps.AppEntry
 import dev.cornice.launcher.tiling.FreeWindows
@@ -151,12 +154,10 @@ class MainActivity : ComponentActivity() {
             startFocus = { phase, minutes ->
                 askNotificationsOnce()
                 FocusTimer.start(this, phase, minutes)
+                if (phase == Phase.BREAK && FocusSettingsStore.settings.value.breakPanel) openPanel(PanelActivity.timerIntent(this, alone = true))
             },
             stopFocus = { FocusTimer.stop(this) },
-            openPanel = {
-                val open = { startActivity(Intent(this, PanelActivity::class.java)) }
-                if (!hideWindows(panel = true, then = open)) open()
-            },
+            openPanel = { openPanel(Intent(this, PanelActivity::class.java)) },
             becomeDefault = {
                 requestRole.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
             },
@@ -265,6 +266,7 @@ class MainActivity : ComponentActivity() {
             val now by rememberNow(60_000)
             val battery by rememberBattery()
             val focus by FocusTimer.state.collectAsStateWithLifecycle()
+            val timer by FocusSettingsStore.settings.collectAsStateWithLifecycle()
             val today by FocusTimer.todayMinutes.collectAsStateWithLifecycle()
             val history by FocusTimer.history.collectAsStateWithLifecycle()
             val options by OptionsStore.options.collectAsStateWithLifecycle()
@@ -287,6 +289,7 @@ class MainActivity : ComponentActivity() {
                         drawerOverApps = overlay.shown,
                         focus = focus,
                         todayMinutes = today,
+                        timer = timer,
                         isDefaultLauncher = isDefault,
                         wallpapers = model.wallpapers,
                         settings = SettingsState(
@@ -357,7 +360,10 @@ class MainActivity : ComponentActivity() {
     private fun wantsShell(options: dev.cornice.launcher.config.Options) = canTile && options.tiling && options.shizukuWindows
 
     private fun launch(app: AppEntry) =
-        if (tiling) model.launchTiled(app, FreeWindows.frame(this)) else model.launch(app)
+        if (tiling && !alwaysFull(app)) model.launchTiled(app, FreeWindows.frame(this)) else model.launch(app)
+
+    /** Da Android 16 tutto quello che è dell'app Home si apre a tutto schermo: il timer non occupa un posto. */
+    private fun alwaysFull(app: AppEntry) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && app.component.packageName == packageName
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -379,6 +385,11 @@ class MainActivity : ComponentActivity() {
             overlay.remove()
         }
         return model.hideWindows(panel, then)
+    }
+
+    private fun openPanel(intent: Intent) {
+        val open = { startActivity(intent) }
+        if (!hideWindows(panel = true, then = open)) open()
     }
 
     /** Con le finestre affiancate la barra si tocca anche da dietro: i pannelli si aprirebbero coperti. */

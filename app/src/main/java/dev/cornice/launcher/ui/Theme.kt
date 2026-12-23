@@ -25,11 +25,17 @@ import dev.cornice.launcher.wallpaper.WallpaperPalette
 /** Colori presi dallo sfondo. Finché non si conoscono vale la palette di sistema. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun CorniceTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun CorniceTheme(
+    dark: Boolean = isSystemInDarkTheme(),
+    /** Il colore che prende il posto dello sfondo, durante la pausa. */
+    tint: Int? = null,
+    content: @Composable () -> Unit,
+) {
     val context = LocalContext.current
     val seeds by WallpaperPalette.seeds.collectAsStateWithLifecycle()
-    val scheme = remember(seeds, dark, context) {
-        seeds?.let { colorScheme(it, dark) }
+    val scheme = remember(seeds, dark, tint, context) {
+        if (tint != null) tintedScheme(tint)
+        else seeds?.let { colorScheme(it, dark) }
             ?: if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     }
     MaterialExpressiveTheme(colorScheme = scheme, motionScheme = MotionScheme.expressive(), content = content)
@@ -110,6 +116,24 @@ private val SYSTEM_NEUTRAL2 = intArrayOf(
     SystemColor.system_neutral2_600, SystemColor.system_neutral2_700, SystemColor.system_neutral2_800, SystemColor.system_neutral2_900,
     SystemColor.system_neutral2_1000,
 )
+
+/** Tutto lo sfondo di un colore acceso. Testi e anello vanno all'estremo opposto, per leggersi da lontano. */
+fun tintedScheme(color: Int): ColorScheme {
+    val tone = FloatArray(3).also { ColorUtils.colorToM3HCT(color, it) }[2]
+    val seeds = Seeds(color, color)
+    val p = Palette(seeds).p
+    val n = Palette(seeds).n
+    val light = tone >= 50f
+    return colorScheme(seeds, dark = !light).copy(
+        surfaceContainerLowest = Color(color),
+        primary = p(if (light) 15 else 95),
+        onPrimary = p(if (light) 95 else 15),
+        primaryContainer = p(if (light) 92 else 20),
+        onPrimaryContainer = p(if (light) 10 else 95),
+        onSurface = n(if (light) 5 else 100),
+        onSurfaceVariant = n(if (light) 15 else 95),
+    )
+}
 
 /** I ruoli e le luminosità di Material 3, con le tinte dello sfondo. */
 fun colorScheme(seeds: Seeds, dark: Boolean): ColorScheme {

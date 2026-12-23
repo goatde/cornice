@@ -12,7 +12,7 @@ import android.util.Log
 import androidx.annotation.StringRes
 import androidx.core.content.edit
 import dev.cornice.launcher.R
-import dev.cornice.launcher.focus.FOCUS_CHANNEL
+import dev.cornice.launcher.focus.renameFocusChannels
 import dev.cornice.launcher.panel.PRESENCE_CHANNEL
 import java.util.Locale
 
@@ -79,9 +79,8 @@ fun textLocale(current: Locale, language: String): Locale =
 /** I canali di notifica già creati tengono il nome nella lingua di prima, finché non li si riscrive. */
 fun renameChannels(context: Context) {
     val manager = context.getSystemService(NotificationManager::class.java)
-    for ((id, name) in listOf(FOCUS_CHANNEL to R.string.study_timer, PRESENCE_CHANNEL to R.string.presence_sensor)) {
-        val channel = manager.getNotificationChannel(id) ?: continue
-        channel.name = context.getString(name)
-        manager.createNotificationChannel(channel)
-    }
+    renameFocusChannels(context)
+    val channel = manager.getNotificationChannel(PRESENCE_CHANNEL) ?: return
+    channel.name = context.getString(R.string.presence_sensor)
+    manager.createNotificationChannel(channel)
 }

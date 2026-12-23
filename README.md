@@ -23,7 +23,9 @@ on the Android 16 and 17 emulators.
 
 ### Study
 
-- **Pomodoro-style timer**: 50 or 25 minute sessions and 10 minute breaks, one tap away.
+- **Pomodoro-style timer**: an app of its own, installed with Cornice. You choose the durations, the
+  sounds, and whether breaks and sessions start by themselves.
+- **Breaks you notice**: the whole screen turns green, or the color you pick, until it is time to study.
 - **Study graph**: a year of study at a glance, one square per day, like GitHub's contributions.
 
 ### Dashboard

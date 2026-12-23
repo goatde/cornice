@@ -53,6 +53,22 @@
             </intent-filter>
         </activity>
 
+        <!-- Il timer di studio come app a sé: un'altra icona nell'elenco e una finestra sua. -->
+        <activity
+            android:name=".focus.FocusActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
+            android:exported="true"
+            android:icon="@mipmap/ic_timer"
+            android:label="@string/study_timer"
+            android:launchMode="singleTask"
+            android:taskAffinity="dev.cornice.launcher.timer"
+            android:theme="@style/Theme.Cornice.Panel">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".panel.PanelActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"

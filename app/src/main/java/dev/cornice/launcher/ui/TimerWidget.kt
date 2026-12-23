@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.sp
 import dev.cornice.launcher.R
 import dev.cornice.launcher.focus.FocusState
 import dev.cornice.launcher.focus.Phase
+import dev.cornice.launcher.focus.breakMinutes
+import dev.cornice.launcher.focus.otherStudy
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.ceil
@@ -337,6 +339,9 @@ private class PageFling(private val pager: PagerState, private val quick: Float)
 /** Le durate e i minuti fatti. Con [fill] riempie il riquadro, e se è basso si stringe. */
 @Composable
 fun TimerControls(state: PanelState, onStart: (Phase, Int) -> Unit, modifier: Modifier, fill: Boolean) {
+    val study = state.timer.study
+    val other = state.timer.otherStudy()
+    val pause = state.focus.breakMinutes(state.now, state.timer)
     val start = { phase: Phase, minutes: Int -> if (!state.focus.running) onStart(phase, minutes) }
     BoxWithConstraints(
         modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(CornerSize)),
@@ -349,15 +354,32 @@ fun TimerControls(state: PanelState, onStart: (Phase, Int) -> Unit, modifier: Mo
             verticalArrangement = Arrangement.spacedBy(if (tight) 4.dp else if (fill) 8.dp else 14.dp),
         ) {
             if (!tight) Text(stringResource(R.string.study), style = MaterialTheme.typography.headlineMedium)
-            Button(onClick = { start(Phase.STUDY, 50) }, Modifier.fillMaxWidth()) { Text(pluralStringResource(R.plurals.minutes, 50, 50)) }
-            FilledTonalButton(onClick = { start(Phase.STUDY, 25) }, Modifier.fillMaxWidth()) { Text(pluralStringResource(R.plurals.minutes, 25, 25)) }
-            FilledTonalButton(onClick = { start(Phase.BREAK, 10) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.start_break, 10)) }
+            Button(onClick = { start(Phase.STUDY, study) }, Modifier.fillMaxWidth()) { Text(pluralStringResource(R.plurals.minutes, study, study)) }
+            FilledTonalButton(onClick = { start(Phase.STUDY, other) }, Modifier.fillMaxWidth()) { Text(pluralStringResource(R.plurals.minutes, other, other)) }
+            FilledTonalButton(onClick = { start(Phase.BREAK, pause) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.start_break, pause)) }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val style = MaterialTheme.typography.bodyLarge
                 val muted = MaterialTheme.colorScheme.onSurfaceVariant
                 Text(stringResource(R.string.today_total, minutesText(state.todayMinutes)), style = style, color = muted)
                 if (!tight) Text(stringResource(R.string.week_total, minutesText(state.weekMinutes)), style = style, color = muted)
             }
+        }
+    }
+}
+
+/** L'anello pieno a timer fermo, con la durata che si può far partire. */
+@Composable
+fun RestingRing(minutes: Int, label: String, diameter: Dp) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.size(diameter), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val width = size.minDimension * 0.032f
+            val stroke = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            drawPath(Path().apply { wave(center, (size.minDimension - width) / 2f, 0f); close() }, colors.primaryContainer, style = stroke)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(formatRemaining(minutes * 60_000L), style = digits(diameter), color = colors.onSurface)
+            Text(label, style = TextStyle(fontSize = (diameter.value / 20f).sp), color = colors.onSurfaceVariant)
         }
     }
 }

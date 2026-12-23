@@ -14,6 +14,7 @@ import dev.cornice.launcher.config.ConfigFile
 import dev.cornice.launcher.config.HomeConfig
 import dev.cornice.launcher.config.OptionsStore
 import dev.cornice.launcher.config.SavedWidget
+import dev.cornice.launcher.focus.FocusSettingsStore
 import dev.cornice.launcher.focus.FocusTimer
 import dev.cornice.launcher.tiling.Frame
 import dev.cornice.launcher.tiling.WorkspaceController
@@ -97,6 +98,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application), W
             seeds = WallpaperPalette.seeds.value,
             study = FocusTimer.log(getApplication()),
             options = OptionsStore.options.value,
+            timer = FocusSettingsStore.settings.value,
         )
         // Subito dopo onStop Android può distruggere l'Activity: il salvataggio deve finire lo stesso.
         viewModelScope.launch(NonCancellable) { ConfigFile.save(getApplication(), config) }
@@ -108,6 +110,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application), W
         repository.saveDock(dockKeys)
         useThemedIcons(config.themedIcons)
         FocusTimer.restoreLog(getApplication(), config.study)
+        config.timer?.let { FocusSettingsStore.save(getApplication(), it) }
         config.options?.let { OptionsStore.save(getApplication(), it) }
         config.seeds?.let(wallpaper::restoreSeeds)
         wallpaper.say(R.string.home_restored)

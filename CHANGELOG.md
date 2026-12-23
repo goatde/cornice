@@ -4,6 +4,16 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+### Added
+
+- The study timer is now an app of its own, installed together with Cornice, with its icon in the app list.
+  Choose how long study, short breaks and long breaks last, and how many sessions come before the long break.
+- Breaks and study sessions can start by themselves. After the long break the timer stops and waits for you.
+- A break opens the panel full screen, in a bright color you can choose, even without the timer among its
+  widgets. It goes away when you get back to studying. During a break you can add five minutes or skip it.
+- A sound for the end of a session and one for the end of a break.
+- The choices of the timer are saved in the configuration file with the rest.
+
 ### Fixed
 
 - Turning the tablet, or restoring the home screen on a tablet with a different screen, could leave widgets

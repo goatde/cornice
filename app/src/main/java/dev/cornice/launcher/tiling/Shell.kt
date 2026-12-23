@@ -9,6 +9,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.RemoteException
 import android.util.Log
+import dev.cornice.launcher.focus.FocusActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -135,8 +136,15 @@ object Shell {
         false
     }
 
-    /** I task aperti; null se Shizuku non risponde, e allora chi chiama fa come senza. */
-    fun tasks(): List<ShellTask>? = call { it.tasks().mapNotNull(ShellTask::parse) }
+    /**
+     * I task aperti; null se Shizuku non risponde, e allora chi chiama fa come senza. Di Cornice c'è solo l'app
+     * del timer: Home e pannello hanno lo stesso pacchetto, ma non si spostano né si chiudono.
+     */
+    fun tasks(): List<ShellTask>? {
+        val tasks = call { it.tasks().mapNotNull(ShellTask::parse) } ?: return null
+        val timer = ComponentName(app, FocusActivity::class.java).flattenToString()
+        return tasks.filter { it.packageName != app.packageName || it.component == timer }
+    }
 
     fun resize(taskId: Int, tile: Tile): Boolean = call {
         Log.i(TAG, "Task $taskId in ${tile.left},${tile.top},${tile.right},${tile.bottom}")

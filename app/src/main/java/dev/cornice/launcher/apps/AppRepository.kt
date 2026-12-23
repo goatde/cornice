@@ -2,6 +2,7 @@ package dev.cornice.launcher.apps
 
 import android.content.ActivityNotFoundException
 import android.content.ComponentCallbacks
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.content.res.Configuration
@@ -13,6 +14,7 @@ import android.os.UserHandle
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.edit
 import androidx.core.graphics.drawable.toBitmap
+import dev.cornice.launcher.MainActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -63,7 +65,7 @@ class AppRepository(private val context: Context) {
 
     private fun load(): List<AppEntry> =
         launcherApps.getActivityList(null, user)
-            .filter { it.componentName.packageName != context.packageName }
+            .filter { it.componentName != ComponentName(context, MainActivity::class.java) }
             .map { info ->
                 // Un'icona difettosa non deve bloccare la Home: ripiega su quella di sistema.
                 val icon = try {

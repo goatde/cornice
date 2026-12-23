@@ -127,7 +127,7 @@ fun SettingsPanel(state: SettingsState, today: LocalDate, actions: SettingsActio
 }
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -141,7 +141,7 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 }
 
 @Composable
-private fun Toggle(title: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun Toggle(title: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -160,11 +160,11 @@ private fun Toggle(title: String, detail: String?, checked: Boolean, onChange: (
 }
 
 @Composable
-private fun Muted(text: String) =
+internal fun Muted(text: String) =
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-private fun StudyCard(log: StudyLog, today: LocalDate) = Section(stringResource(R.string.study)) {
+internal fun StudyCard(log: StudyLog, today: LocalDate) = Section(stringResource(R.string.study)) {
     StudyHeatmap(log, today)
     Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
         Figure(stringResource(R.string.today), minutesText(log.on(today)))
