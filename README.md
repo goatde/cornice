@@ -9,7 +9,7 @@ wallpaper, panels that slide in from the edges, and colours taken from the image
 ![Cornice's home screen, with colours taken from the wallpaper](docs/home.jpg)
 
 Written in Kotlin with Jetpack Compose. Tested on a Galaxy Tab A8 with Android 14 (One UI 6.1) and
-on the Android 16 emulator.
+on the Android 16 and 17 emulators.
 
 ## What it does
 
