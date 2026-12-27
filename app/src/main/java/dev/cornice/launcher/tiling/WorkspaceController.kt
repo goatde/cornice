@@ -131,10 +131,10 @@ class WorkspaceController(context: Context, private val scope: CoroutineScope, p
     }
 
     /**
-     * Riporta davanti tutte le app del workspace. Con Shizuku le app degli altri workspace si chiudono e quelle
-     * di questo si riaprono da capo, ognuna nel suo riquadro. Senza, se è un altro workspace il tasto Home del
-     * servizio di accessibilità riduce le finestre di quello che si lascia; se non c'è, o restando nello stesso,
-     * si usa [raise].
+     * Va al workspace [index]. Con Shizuku le finestre degli altri si nascondono e tornano le sue. Senza, Cornice non
+     * sa quali app l'utente ha chiuso: cambiando non ne avvia nessuna, e tornano davanti solo toccando il pallino
+     * del workspace già in vista. Le finestre che si lasciano le riduce il servizio di accessibilità; se non c'è, o
+     * restando nello stesso workspace, si usa [raise].
      */
     fun goToWorkspace(index: Int, frame: Frame, raise: () -> Unit) {
         useFrame(frame)
@@ -144,10 +144,11 @@ class WorkspaceController(context: Context, private val scope: CoroutineScope, p
             arrangeWithShell(frame)
             return
         }
-        val pressed = index != workspaces.current && pressHome()
+        val changing = index != workspaces.current
+        val pressed = changing && pressHome()
         if (!pressed) raise()
         workspaces = workspaces.go(index)
-        openWindows(allShown(), tilesOf(frame))
+        if (changing) stopLaunching() else openWindows(allShown(), tilesOf(frame))
     }
 
     /** L'area dei riquadri della Home, a ogni ritorno e rotazione. */

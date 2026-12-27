@@ -204,7 +204,7 @@
     <string name="shizuku_windows">Finestre con Shizuku</string>
     <string name="shizuku_windows_detail">Riquadri che seguono il numero di app. Cambiando workspace le app di quello che lasci si chiudono, e tornando si riaprono</string>
     <string name="separate_workspaces">Workspace separati</string>
-    <string name="separate_workspaces_detail">Senza Shizuku: cambiando workspace, le finestre degli altri si riducono</string>
+    <string name="separate_workspaces_detail">Senza Shizuku: cambiando workspace, le finestre degli altri si riducono. Tocca di nuovo il pallino per riavere le sue app</string>
     <string name="accessibility_not_needed">Con Shizuku attivo le app degli altri workspace si chiudono: l\'accessibilità non serve.</string>
     <string name="accessibility_off">Non ancora attivo: in Accessibilità accendi Cornice. Serve solo a premere il tasto Home.</string>
     <string name="open_accessibility">Apri Accessibilità</string>

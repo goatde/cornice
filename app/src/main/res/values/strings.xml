@@ -207,7 +207,7 @@
     <string name="shizuku_windows">Windows with Shizuku</string>
     <string name="shizuku_windows_detail">Tiles that follow the number of apps. When you switch workspace, the apps of the one you leave close, and open again when you go back</string>
     <string name="separate_workspaces">Separate workspaces</string>
-    <string name="separate_workspaces_detail">Without Shizuku: when you switch workspace, the windows of the others are minimized</string>
+    <string name="separate_workspaces_detail">Without Shizuku: when you switch workspace, the windows of the others are minimized. Tap its dot again to bring its apps back</string>
     <string name="accessibility_not_needed">With Shizuku active, the apps of the other workspaces close: accessibility is not needed.</string>
     <string name="accessibility_off">Not active yet: turn on Cornice in Accessibility. It is only used to press the Home button.</string>
     <string name="open_accessibility">Open Accessibility</string>

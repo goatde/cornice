@@ -2,6 +2,13 @@
 
 What changed in each published version. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Fixed
+
+- Without Shizuku, switching workspace opened its apps again, even the ones you had closed. Now it only
+  switches; tap the dot of the workspace you are in to bring its apps to the front.
+
 ## 1.1.0
 
 ### Added
