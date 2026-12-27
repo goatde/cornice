@@ -22,6 +22,8 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 
 ### Fixed
 
+- With side-by-side apps, scrolling up on the app list no longer closes it.
+- With side-by-side apps, the app list did not open while Android's Settings was in a window.
 - Turning the tablet, or restoring the home screen on a tablet with a different screen, could leave widgets
   under the study column or on top of each other. They now move to the nearest free place, smaller if needed,
   and go back to their own when you turn the tablet back.

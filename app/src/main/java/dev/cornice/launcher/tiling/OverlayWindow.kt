@@ -39,6 +39,9 @@ class OverlayWindow(
     private var root: Root? = null
     var shown by mutableStateOf(false)
         private set
+    /** Ha avuto il focus almeno una volta: se no, probabilmente l'app davanti la nasconde. */
+    var seen = false
+        private set
 
     /** Falso se Android non la lascia aprire: il permesso può sparire in ogni momento. */
     fun show(): Boolean {
@@ -69,6 +72,7 @@ class OverlayWindow(
         val view = root ?: return
         root = null
         shown = false
+        seen = false
         view.compose.disposeComposition()
         manager.removeViewImmediate(view)
     }
@@ -122,6 +126,11 @@ class OverlayWindow(
             context.unregisterReceiver(leaving)
             findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(back)
             super.onDetachedFromWindow()
+        }
+
+        override fun onWindowFocusChanged(hasFocus: Boolean) {
+            super.onWindowFocusChanged(hasFocus)
+            if (hasFocus) seen = true
         }
 
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {

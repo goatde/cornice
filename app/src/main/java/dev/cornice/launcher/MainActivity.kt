@@ -147,7 +147,8 @@ class MainActivity : ComponentActivity() {
             },
             toggleDrawer = {
                 if (overlay.shown && model.drawerOpen) {
-                    closePanels()
+                    // Chi tocca di nuovo perché non vede niente vuole l'elenco, non chiuderlo.
+                    if (overlay.seen) closePanels() else overlayHidden(neverSeen = true)
                 } else {
                     if (!showOverlay()) raise()
                     if (model.drawerOpen) closePanels() else openDrawer()

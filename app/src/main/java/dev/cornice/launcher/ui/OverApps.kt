@@ -2,6 +2,7 @@ package dev.cornice.launcher.ui
 
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,6 +40,8 @@ import kotlinx.coroutines.delay
  * bloccata mentre si aprono le app, l'avviso del focus è in coda e non deve scadere il tempo.
  */
 private const val HIDDEN_STEPS = 10
+/** Mai vista: di solito davanti c'è un'app che nasconde gli overlay, e l'utente aspetta l'elenco. */
+private const val NEVER_SEEN_STEPS = 5
 private const val HIDDEN_STEP = 200L
 
 /** I menu sono finestre a parte: quando il focus è loro, Cornice si vede ancora. */
@@ -87,7 +90,7 @@ fun OverApps(
         if (focused) {
             seen = true
         } else if (open) {
-            repeat(HIDDEN_STEPS) { delay(HIDDEN_STEP) }
+            repeat(if (seen) HIDDEN_STEPS else NEVER_SEEN_STEPS) { delay(HIDDEN_STEP) }
             onHidden(!seen)
         }
     }
@@ -102,6 +105,15 @@ fun OverApps(
             Modifier
                 .fillMaxSize()
                 .onGloballyPositioned { origin = it.positionOnScreen().round() }
+                // Scorrere non è toccare: in su l'elenco resta aperto, in giù si chiude come nella Home.
+                .pointerInput(Unit) {
+                    var moved = 0f
+                    detectVerticalDragGestures(onDragStart = { moved = 0f }) { _, dy ->
+                        val before = moved
+                        moved += dy
+                        if (before <= SwipeDistance.toPx() && moved > SwipeDistance.toPx()) actions.closePanels()
+                    }
+                }
                 .pointerInput(Unit) { detectTapGestures { actions.closePanels() } },
         ) {
             val roomy = maxWidth > 900.dp
