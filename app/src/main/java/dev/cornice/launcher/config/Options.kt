@@ -13,6 +13,8 @@ enum class FrameStyle {
     Full,
     /** Solo la cornice, sottile su tutti i lati. */
     NoRail,
+    /** Niente: anche la cornice compare solo quando serve. */
+    None,
 }
 
 /** Le scelte del pannello impostazioni. */

@@ -89,7 +89,7 @@ fun OverApps(
     // Parte da nascosta: appena aperta la finestra, la barra deve scorrere dentro e non comparire di colpo.
     var out by remember { mutableStateOf(false) }
     LaunchedEffect(railOut) { out = railOut }
-    val edges = rememberFrameEdges(style, railOut = out, systemBottom = systemBottom)
+    val edges = rememberFrameEdges(style, railOut = out, shown = open, systemBottom = systemBottom)
     val railIn by remember(edges, style) { derivedStateOf { style == FrameStyle.Full || edges.insets.left <= EdgeWidth } }
     val gone = !open && slide.isIdle && !slide.currentState && railIn
     LaunchedEffect(open) { if (!open) onClosing() }

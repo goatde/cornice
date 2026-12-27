@@ -123,6 +123,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
     val edges = rememberFrameEdges(
         style,
         railOut = state.railOut && !state.railOverApps,
+        shown = !clear || state.railOut,
         systemBottom = systemBottom,
     )
     // I widget non seguono la barra che va e viene: ognuno si dovrebbe ridisegnare a ogni passo.
@@ -258,6 +259,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                             state.dock,
                             actions.app,
                             onApps = actions.openDrawer,
+                            below = if (style == FrameStyle.None) EdgeWidth else 0.dp,
                             modifier = Modifier.onSizeChanged { dockSize = it },
                         )
                     }

@@ -215,6 +215,7 @@ private fun RailCard(options: Options, actions: SettingsActions) = Section(strin
                             when (style) {
                                 FrameStyle.Full -> R.string.frame_full
                                 FrameStyle.NoRail -> R.string.frame_no_rail
+                                FrameStyle.None -> R.string.frame_none
                             },
                         ),
                     )

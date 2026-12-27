@@ -16,6 +16,7 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
   empty part of the home screen still opens the settings.
 - The side bar can be hidden, leaving the frame. Swipe right on an empty part of the home screen to bring it
   back; over tiled apps, tap the small handle on the left edge.
+- The whole frame can be hidden too. It slides back in with the side bar, the app list and the settings.
 - The choices of the timer are saved in the configuration file with the rest.
 
 ### Changed

@@ -44,12 +44,14 @@ class FrameEdges(left: State<Dp>, edge: State<Dp>, corner: State<Dp>, private va
     val insets get() = FrameInsets(left, edge, edge, maxOf(edge, systemBottom))
 }
 
-/** [railOut]: la barra è stata richiamata. */
+/** [railOut]: la barra è stata richiamata. [shown]: c'è qualcosa attaccato ai bordi, quindi la cornice serve. */
 @Composable
-fun rememberFrameEdges(style: FrameStyle, railOut: Boolean, systemBottom: Dp): FrameEdges {
-    val left = animateDpAsState(if (style == FrameStyle.Full || railOut) RailWidth else EdgeWidth, label = "frameLeft")
-    val edge = animateDpAsState(EdgeWidth, label = "frameEdge")
-    val corner = animateDpAsState(CornerSize, label = "frameCorner")
+fun rememberFrameEdges(style: FrameStyle, railOut: Boolean, shown: Boolean, systemBottom: Dp): FrameEdges {
+    val visible = style != FrameStyle.None || railOut || shown
+    val rest = if (visible) EdgeWidth else 0.dp
+    val left = animateDpAsState(if (style == FrameStyle.Full || railOut) RailWidth else rest, label = "frameLeft")
+    val edge = animateDpAsState(rest, label = "frameEdge")
+    val corner = animateDpAsState(if (visible) CornerSize else 0.dp, label = "frameCorner")
     return remember(left, edge, corner, systemBottom) { FrameEdges(left, edge, corner, systemBottom) }
 }
 

@@ -185,6 +185,7 @@
     <string name="frame">Side bar and frame</string>
     <string name="frame_full">Always visible</string>
     <string name="frame_no_rail">Hide the bar</string>
+    <string name="frame_none">Hide both</string>
     <string name="frame_hint">Swipe right on an empty part of the home screen to bring the side bar back.</string>
     <string name="frame_hint_tiling">With apps side by side, tap the small handle on the left edge. This needs the permission to open over other apps: without it the bar stays while windows are open.</string>
     <string name="show_rail">Show the side bar</string>

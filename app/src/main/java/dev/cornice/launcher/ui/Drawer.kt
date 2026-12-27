@@ -125,15 +125,16 @@ fun Drawer(
     }
 }
 
+/** [below]: spazio in più sotto le icone, quando la cornice non le tiene lontane dalla maniglia dei gesti. */
 @Composable
-fun Dock(apps: List<AppEntry>, actions: AppActions, onApps: () -> Unit, modifier: Modifier = Modifier) {
+fun Dock(apps: List<AppEntry>, actions: AppActions, onApps: () -> Unit, below: Dp, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         shape = AttachedShape(Edge.Bottom),
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = CornerSize + 12.dp).padding(top = 12.dp, bottom = 4.dp),
+            modifier = Modifier.padding(horizontal = CornerSize + 12.dp).padding(top = 12.dp, bottom = 4.dp + below),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (apps.isEmpty()) {
