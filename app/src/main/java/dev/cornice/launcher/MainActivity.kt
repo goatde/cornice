@@ -11,6 +11,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Parcel
 import android.provider.DocumentsContract
+import android.provider.Settings
 import androidx.lifecycle.lifecycleScope
 import dev.cornice.launcher.config.ConfigFile
 import dev.cornice.launcher.config.Language
@@ -227,6 +228,13 @@ class MainActivity : ComponentActivity() {
                         startActivity(OverlayWindow.askPermission(this))
                     } catch (_: ActivityNotFoundException) {
                         // Senza quella pagina il permesso non si dà: la beta va avanti nella Home.
+                    }
+                },
+                openAppInfo = {
+                    try {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+                    } catch (_: ActivityNotFoundException) {
+                        // Senza quella pagina restano i passaggi scritti.
                     }
                 },
                 allowShell = Shell::requestPermission,

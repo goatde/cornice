@@ -83,6 +83,8 @@ class SettingsActions(
     val restoreConfig: () -> Unit,
     /** Apre la pagina di Android con il permesso di stare sopra le altre app. */
     val allowOverApps: () -> Unit,
+    /** Apre la pagina di Cornice nelle impostazioni di Android, dove si sbloccano i permessi rifiutati. */
+    val openAppInfo: () -> Unit,
     /** Chiede a Shizuku il permesso, con il suo dialogo. */
     val allowShell: () -> Unit,
     /** Apre l'app di Shizuku, da dove l'utente lo avvia. */
@@ -250,6 +252,7 @@ private fun BetaCard(state: SettingsState, actions: SettingsActions) = Section(s
     if (options.tiling && !state.overApps) {
         Muted(stringResource(R.string.over_apps_why))
         FilledTonalButton(onClick = actions.allowOverApps) { Text(stringResource(R.string.allow)) }
+        DeniedHelp(actions)
     }
     if (options.tiling) {
         // Acceso solo se Shizuku lavora davvero: dopo un riavvio del tablet è fermo, e l'interruttore lo deve dire.
@@ -270,8 +273,17 @@ private fun BetaCard(state: SettingsState, actions: SettingsActions) = Section(s
         } else if (options.separateWorkspaces && !state.homeKey) {
             Muted(stringResource(R.string.accessibility_off))
             FilledTonalButton(onClick = actions.allowHomeKey) { Text(stringResource(R.string.open_accessibility)) }
+            // Lo sblocco è uno solo: se manca anche l'altro permesso, la spiegazione è già lì sopra.
+            if (state.overApps) DeniedHelp(actions)
         }
     }
+}
+
+/** Alle app installate da un file Android rifiuta questi permessi, finché non lo si sblocca dalla loro pagina. */
+@Composable
+private fun DeniedHelp(actions: SettingsActions) {
+    Muted(stringResource(R.string.denied_help))
+    FilledTonalButton(onClick = actions.openAppInfo) { Text(stringResource(R.string.open_app_info)) }
 }
 
 /** Una riga onesta: senza Shizuku attivo le finestre si comportano come prima. */

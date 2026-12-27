@@ -36,3 +36,15 @@ Check these in order:
 
 If it still stays off, allow it by hand from a computer:
 `adb shell appops set dev.cornice.launcher TURN_SCREEN_ON allow`.
+
+## Android says "App was denied access"
+
+It does this to apps installed from a file. Open the app info of Cornice, tap the three dots at the top
+right and choose "Allow restricted settings". The dots appear only after that message. The
+[setup guide](SETUP.md#android-says-app-was-denied-access) has the steps with pictures.
+
+## I cannot find the side-by-side apps
+
+They are in Cornice's settings, under "Experimental". That section shows up only if Android says the tablet
+has freeform windows. Some tablets can turn them on in Settings > Developer options > "Enable freeform
+windows", then a restart.

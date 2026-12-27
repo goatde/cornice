@@ -16,6 +16,10 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
   empty part of the home screen still opens the settings.
 - The choices of the timer are saved in the configuration file with the rest.
 
+### Changed
+
+- The settings explain how to unlock the permissions Android denies to apps installed from a file.
+
 ### Fixed
 
 - Turning the tablet, or restoring the home screen on a tablet with a different screen, could leave widgets

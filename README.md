@@ -62,6 +62,9 @@ adb install Cornice-1.0.0.apk
 Then press Home, choose Cornice and tap "Always". Keep your previous launcher installed: it usually
 still handles the recent apps screen. To go back to it: Settings > Apps > Default apps > Home app.
 
+New to it, or did Android say "App was denied access"? The [setup guide](docs/SETUP.md) goes step by step,
+with pictures, up to your first apps side by side.
+
 If something does not behave, look at the [questions and answers](docs/FAQ.md).
 
 ## Privacy
