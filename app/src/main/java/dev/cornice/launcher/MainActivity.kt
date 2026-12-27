@@ -1,12 +1,15 @@
 package dev.cornice.launcher
 
 import android.Manifest
+import android.app.PendingIntent
 import android.app.role.RoleManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
+import android.content.IntentSender
 import android.content.res.Configuration
 import android.net.Uri
+import android.os.Parcel
 import android.provider.DocumentsContract
 import androidx.lifecycle.lifecycleScope
 import dev.cornice.launcher.config.ConfigFile
@@ -362,6 +365,44 @@ class MainActivity : ComponentActivity() {
 
     private fun launch(app: AppEntry) =
         if (tiling && !alwaysFull(app)) model.launchTiled(app, FreeWindows.frame(this)) else model.launch(app)
+
+    /**
+     * Da qui passano i widget quando si toccano: senza riquadro Android aprirebbe l'app a tutto schermo. La schermata
+     * resta quella chiesta dal widget, come una mail. I tasti che non aprono niente (play, aggiorna) vanno dritti.
+     */
+    override fun startIntentSender(
+        intent: IntentSender,
+        fillInIntent: Intent?,
+        flagsMask: Int,
+        flagsValues: Int,
+        extraFlags: Int,
+        options: Bundle?,
+    ) {
+        val app = if (tiling && opensScreen(intent)) intent.creatorPackage?.let(model::appOf) else null
+        if (app == null || alwaysFull(app)) {
+            return super.startIntentSender(intent, fillInIntent, flagsMask, flagsValues, extraFlags, options)
+        }
+        model.launchTiled(app, FreeWindows.frame(this)) { place ->
+            val all = Bundle(options ?: Bundle.EMPTY).apply { putAll(place) }
+            try {
+                super.startIntentSender(intent, fillInIntent, flagsMask, flagsValues, extraFlags, all)
+            } catch (_: IntentSender.SendIntentException) {
+                // Il widget l'ha annullata nel frattempo.
+            }
+        }
+    }
+
+    /** Un IntentSender non dice cosa fa, ma il PendingIntent da cui viene sì: sono lo stesso oggetto di sistema. */
+    private fun opensScreen(sender: IntentSender): Boolean {
+        val parcel = Parcel.obtain()
+        return try {
+            sender.writeToParcel(parcel, 0)
+            parcel.setDataPosition(0)
+            PendingIntent.readPendingIntentOrNullFromParcel(parcel)?.isActivity == true
+        } finally {
+            parcel.recycle()
+        }
+    }
 
     /** Da Android 16 tutto quello che è dell'app Home si apre a tutto schermo: il timer non occupa un posto. */
     private fun alwaysFull(app: AppEntry) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && app.component.packageName == packageName

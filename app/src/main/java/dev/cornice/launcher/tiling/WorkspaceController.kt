@@ -65,6 +65,8 @@ class WorkspaceController(context: Context, private val scope: CoroutineScope, p
     private var launching: Job? = null
     /** Le app che la fila deve ancora avviare. */
     private var waiting = emptySet<String>()
+    /** Le app in fila che un widget apre su una sua schermata, invece che da capo. */
+    private val openers = HashMap<String, (Bundle) -> Unit>()
     private var lastLaunch = 0L
     private val inView = MutableStateFlow(false)
     private val onTop = MutableStateFlow(false)
@@ -95,9 +97,13 @@ class WorkspaceController(context: Context, private val scope: CoroutineScope, p
 
     fun stop() = placer.stop()
 
-    /** Avvia solo l'app scelta, nel suo posto. Se porta a un altro workspace, tornano davanti anche le altre. */
-    fun launchTiled(app: AppEntry, frame: Frame) {
+    /**
+     * Avvia solo l'app scelta, nel suo posto. Se porta a un altro workspace, tornano davanti anche le altre. Con
+     * [opener] non parte dalla sua icona ma da lì, con le opzioni del riquadro.
+     */
+    fun launchTiled(app: AppEntry, frame: Frame, opener: ((Bundle) -> Unit)? = null) {
         useFrame(frame)
+        if (opener != null) openers[app.key] = opener else openers -= app.key
         val closed = parking.closed
         parking = Parking()
         if (closed) {
@@ -361,7 +367,7 @@ class WorkspaceController(context: Context, private val scope: CoroutineScope, p
     private fun launchWithShell(app: AppEntry, frame: Frame) {
         // Un'altra app scelta un attimo prima, o un workspace che si stava riaprendo, non si perdono.
         val pending = waiting - app.key
-        stopLaunching()
+        stopQueue()
         waiting = pending + app.key
         launching = scope.launch {
             val installed = host.apps.mapTo(HashSet()) { it.key }
@@ -395,7 +401,7 @@ class WorkspaceController(context: Context, private val scope: CoroutineScope, p
      * hanno una, ognuna nel suo riquadro.
      */
     private fun arrangeWithShell(frame: Frame) {
-        stopLaunching()
+        stopQueue()
         minimised = false
         waiting = allShown()
         launching = scope.launch {
@@ -462,7 +468,8 @@ class WorkspaceController(context: Context, private val scope: CoroutineScope, p
             val app = host.apps.find { it.key == key } ?: continue
             lastLaunch = SystemClock.uptimeMillis()
             Log.i(Shell.TAG, "Avvio ${app.label} in ${tile.left},${tile.top},${tile.right},${tile.bottom}")
-            host.launch(app, FreeWindows.options(tile))
+            val options = FreeWindows.options(tile)
+            openers.remove(key)?.invoke(options) ?: host.launch(app, options)
         }
         waiting = emptySet()
         return true
@@ -593,6 +600,11 @@ class WorkspaceController(context: Context, private val scope: CoroutineScope, p
 
     /** La Home è tornata davanti: le finestre che mancano non devono più aprirsi. */
     fun stopLaunching() {
+        stopQueue()
+        openers.clear()
+    }
+
+    private fun stopQueue() {
         launching?.cancel()
         waiting = emptySet()
     }
@@ -609,7 +621,7 @@ class WorkspaceController(context: Context, private val scope: CoroutineScope, p
 
     /** Senza poter spostare le finestre aperte: avvia le app [keys], e per ultima [chosen], nei posti [tiles]. */
     private fun openWindows(keys: Set<String>, tiles: List<Tile>, chosen: String? = null) {
-        stopLaunching()
+        stopQueue()
         minimised = false
         val queue = workspaces.launches(keys, chosen).map { (key, slot) -> key to tiles.getOrElse(slot) { tiles.last() } }
         waiting = queue.mapTo(HashSet()) { it.first }

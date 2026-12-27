@@ -22,6 +22,8 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
   under the study column or on top of each other. They now move to the nearest free place, smaller if needed,
   and go back to their own when you turn the tablet back.
 - Slow swipes on the home screen were ignored. Now the app list and the settings open at any speed.
+- With side-by-side apps on, an app opened from a widget on the home screen filled the whole screen. It now
+  opens in its tile, on the page you tapped.
 - With a configuration file left by an earlier installation, Cornice made a new numbered copy at every change.
   It now keeps writing to the same one.
 

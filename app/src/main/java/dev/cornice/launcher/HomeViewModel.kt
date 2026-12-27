@@ -137,6 +137,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application), W
     suspend fun thumbnail(of: Wallpaper) = wallpaper.thumbnail(of)
     fun useThemedIcons(themed: Boolean) = wallpaper.useThemedIcons(themed)
 
+    /** L'app di un pacchetto, meglio se è già in un workspace: qualcuno ha più icone. */
+    fun appOf(packageName: String): AppEntry? {
+        val open = workspaces.apps.flatten()
+        return apps.filter { it.component.packageName == packageName }.maxByOrNull { it.key in open }
+    }
+
     fun launch(app: AppEntry) {
         repository.launch(app)
         closePanels()
@@ -144,10 +150,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application), W
 
     override fun launch(app: AppEntry, options: Bundle) = repository.launch(app, options)
 
-    /** Avvia l'app nel workspace in vista. */
-    fun launchTiled(app: AppEntry, frame: Frame) {
+    /** Avvia l'app nel workspace in vista: da capo, o con [opener] sulla schermata chiesta da un widget. */
+    fun launchTiled(app: AppEntry, frame: Frame, opener: ((Bundle) -> Unit)? = null) {
         shut()
-        tiling.launchTiled(app, frame)
+        tiling.launchTiled(app, frame, opener)
     }
 
     fun goToWorkspace(index: Int, frame: Frame, raise: () -> Unit) {
