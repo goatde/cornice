@@ -2,7 +2,7 @@
 
 What changed in each published version. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 1.1.0
 
 ### Added
 
@@ -15,7 +15,8 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 - The wallpaper, settings and panel buttons in the side bar can be hidden, one by one. Swiping down on an
   empty part of the home screen still opens the settings.
 - The side bar can be hidden, leaving the frame. Swipe right on an empty part of the home screen to bring it
-  back; over tiled apps, tap the small handle on the left edge.
+  back. Over tiled apps, tap or pull the handle on the left edge: this needs the permission to display over
+  other apps.
 - The whole frame can be hidden too. It slides back in with the side bar, the app list and the settings.
 - The choices of the timer are saved in the configuration file with the rest.
 
@@ -23,11 +24,12 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 
 - The dock slides away under tiled apps. When no app is pinned it shows its hint for a moment, then leaves
   the wallpaper free; it comes back after you use the app list.
-- The settings explain how to unlock the permissions Android denies to apps installed from a file.
+- The settings explain how to unlock the permissions Android denies to apps installed from a file. A new
+  [setup guide](docs/SETUP.md) shows the steps with pictures.
 
 ### Fixed
 
-- With side-by-side apps, scrolling up on the app list no longer closes it.
+- With side-by-side apps, scrolling up outside the app list no longer closes it.
 - With side-by-side apps, the app list did not open while Android's Settings was in a window.
 - Turning the tablet, or restoring the home screen on a tablet with a different screen, could leave widgets
   under the study column or on top of each other. They now move to the nearest free place, smaller if needed,

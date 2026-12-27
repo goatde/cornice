@@ -56,7 +56,7 @@ Requires Android 14 or later. Download the APK from [Releases](../../releases) a
 tablet, or install it from a computer:
 
 ```
-adb install Cornice-1.0.0.apk
+adb install Cornice-1.1.0.apk
 ```
 
 Then press Home, choose Cornice and tap "Always". Keep your previous launcher installed: it usually
