@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +62,7 @@ import dev.cornice.launcher.focus.Phase
 import dev.cornice.launcher.tiling.ShellState
 import dev.cornice.launcher.widgets.MEDIA_WIDGET
 import dev.cornice.launcher.widgets.PlacedWidget
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -82,6 +84,8 @@ data class HomeState(
     /** La barra nascosta è stata richiamata: qui, oppure in una finestra sopra le app. */
     val railOut: Boolean,
     val railOverApps: Boolean,
+    /** Falso quando la finestra attiva è di un'altra app. */
+    val onTop: Boolean,
     /** Null se le finestre affiancate sono spente. */
     val workspaces: WorkspaceState?,
     val widgets: List<PlacedWidget>,
@@ -108,6 +112,10 @@ class HomeActions(
     val widgets: WidgetActions,
     val workspaces: WorkspaceActions,
 )
+
+/** Per quanto resta in vista il suggerimento del dock vuoto: appena si apre la Home, e dopo l'elenco. */
+private const val FirstHintTime = 8_000L
+private const val HintTime = 2_500L
 
 /** Quanto deve scorrere il dito, dopo il primo movimento, perché sia un gesto. */
 internal val SwipeDistance = 12.dp
@@ -147,6 +155,22 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
             val currentClear by rememberUpdatedState(clear)
             val currentStyle by rememberUpdatedState(style)
             val currentSettings by rememberUpdatedState(state.settings.open)
+            // Con Shizuku Cornice sa quali finestre sono aperte; senza, potrebbe averle chiuse l'utente: allora conta
+            // se la finestra attiva è sua, e toccando la Home il dock torna.
+            val underWindows = hasTiles && (state.settings.shell == ShellState.Ready || !state.onTop)
+            // Il dock vuoto è solo un suggerimento: si fa leggere all'inizio e dopo l'elenco, poi lascia lo sfondo.
+            var hint by remember { mutableStateOf(true) }
+            var hintTime by remember { mutableStateOf(FirstHintTime) }
+            LaunchedEffect(state.drawer.open) {
+                hint = true
+                if (state.drawer.open) {
+                    hintTime = HintTime
+                } else {
+                    delay(hintTime)
+                    hint = false
+                }
+            }
+            val dockUseful = !underWindows && (state.dock.isNotEmpty() || hint)
             val onWidget = { point: Offset -> widgetBounds.values.any { it.contains(point + origin) } }
             Box(
                 Modifier
@@ -250,7 +274,8 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                     }
 
                     AnimatedVisibility(
-                        visible = clear,
+                        // La prima volta si mostra comunque: i widget aspettano di sapere quanto posto prende.
+                        visible = clear && (dockUseful || dockSize == null),
                         modifier = Modifier.align(Alignment.BottomCenter),
                         enter = slideInVertically { it },
                         exit = slideOutVertically { it },

@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
     private val roles by lazy { getSystemService(RoleManager::class.java) }
     private var isDefault by mutableStateOf(true)
     /** Falso quando la finestra attiva è di un'altra app, anche se Cornice si vede dietro. */
-    private var onTop = true
+    private var onTop by mutableStateOf(true)
     /** La barra laterale nascosta è stata richiamata con un gesto. */
     private var railOut by mutableStateOf(false)
     private var homeTop by mutableStateOf(0)
@@ -351,6 +351,7 @@ class MainActivity : ComponentActivity() {
                         ),
                         railOut = railOut,
                         railOverApps = overlay.shown,
+                        onTop = onTop,
                         workspaces = rail.workspaces,
                         widgets = home.widgets,
                         widgetColors = widgetColors,

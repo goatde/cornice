@@ -21,6 +21,8 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 
 ### Changed
 
+- The dock slides away under tiled apps. When no app is pinned it shows its hint for a moment, then leaves
+  the wallpaper free; it comes back after you use the app list.
 - The settings explain how to unlock the permissions Android denies to apps installed from a file.
 
 ### Fixed
