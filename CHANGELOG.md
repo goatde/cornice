@@ -13,6 +13,7 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 
 ### Fixed
 
+- Screen readers now say the name of each widget in the widget list.
 - With the side bar hidden and a keyboard connected, typing a space closed the app list instead of searching.
 - Without Shizuku, after closing every window, the next app opened in a corner as if the others were still
   there. It now starts from the first place again.

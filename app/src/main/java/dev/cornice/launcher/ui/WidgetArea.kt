@@ -72,6 +72,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -493,7 +495,13 @@ private fun Tile(app: String, label: String, onAdd: () -> Unit, preview: @Compos
             )
         }
         // Sopra l'anteprima: i tocchi aggiungono il widget invece di arrivare ai suoi pulsanti.
-        Box(Modifier.matchParentSize().combinedClickable(onClickLabel = stringResource(R.string.add)) { onAdd() })
+        // Copre anche i testi, quindi il nome per chi usa un lettore di schermo sta qui.
+        Box(
+            Modifier
+                .matchParentSize()
+                .semantics { contentDescription = "$label, $app" }
+                .combinedClickable(onClickLabel = stringResource(R.string.add)) { onAdd() },
+        )
     }
 }
 
