@@ -59,6 +59,13 @@ class WidgetController(
     /** Prima di aprire il selettore o aggiungere un widget: chiude gli altri pannelli. */
     var beforeOpen: () -> Unit = {}
 
+    /** Solo prima di aprire il selettore: la Home toglie di mezzo le finestre delle app. */
+    var beforePicker: () -> Unit = { beforeOpen() }
+
+    /** Un widget si sta scegliendo, o aspetta il permesso o la configurazione. Avvisa [onChoosing] quando cambia. */
+    val choosing get() = pickerOpen || pending != AppWidgetManager.INVALID_APPWIDGET_ID
+    var onChoosing: () -> Unit = {}
+
     /** Quando la coda del ripristino è finita. */
     var onRestored: () -> Unit = {}
 
@@ -138,14 +145,17 @@ class WidgetController(
     }
 
     fun openPicker() {
-        beforeOpen()
+        beforePicker()
         target = null
         pickerOpen = true
+        onChoosing()
         activity.lifecycleScope.launch { choices = withContext(Dispatchers.IO) { loadChoices() } }
     }
 
     fun closePicker() {
+        if (!pickerOpen) return
         pickerOpen = false
+        onChoosing()
     }
 
     private fun loadChoices(): List<WidgetChoice> {
@@ -243,6 +253,7 @@ class WidgetController(
             restoring = false
             onRestored()
         }
+        onChoosing()
     }
 
     private fun installed(provider: String): AppWidgetProviderInfo? {
@@ -252,7 +263,8 @@ class WidgetController(
     }
 
     private fun add(info: AppWidgetProviderInfo, cells: Cells?) {
-        closePicker()
+        // Non è ancora finita: chi guarda [choosing] lo saprà quando il widget è al suo posto.
+        pickerOpen = false
         beforeOpen()
         val id = host.allocateAppWidgetId()
         pending = id

@@ -8,7 +8,9 @@ import android.graphics.PixelFormat
 import android.net.Uri
 import android.provider.Settings
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
@@ -33,6 +35,11 @@ private const val PASS_THROUGH = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE o
 class OverlayWindow(
     private val activity: ComponentActivity,
     private val onBack: () -> Unit,
+    /** Il gesto Home, le recenti, ma anche lo schermo che si spegne. */
+    private val onLeaving: () -> Unit = onBack,
+    /** Le barre di Android da nascondere. */
+    private val hide: Int = WindowInsets.Type.statusBars(),
+    private val onTouch: () -> Unit = {},
     private val content: @Composable () -> Unit,
 ) {
     private val manager = activity.getSystemService(WindowManager::class.java)
@@ -59,7 +66,10 @@ class OverlayWindow(
         }
         root = view
         shown = true
-        view.windowInsetsController?.hide(WindowInsets.Type.statusBars())
+        view.windowInsetsController?.apply {
+            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(hide)
+        }
         return true
     }
 
@@ -75,6 +85,10 @@ class OverlayWindow(
         seen = false
         view.compose.disposeComposition()
         manager.removeViewImmediate(view)
+    }
+
+    fun keepScreenOn(on: Boolean) {
+        root?.keepScreenOn = on
     }
 
     private fun setFlags(view: Root, pass: Int) {
@@ -103,7 +117,7 @@ class OverlayWindow(
         private val back = OnBackInvokedCallback { onBack() }
         // Gesto Home o recenti: passando dalla cronologia la Home a volte non riceve nulla.
         private val leaving = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) = onBack()
+            override fun onReceive(context: Context, intent: Intent) = onLeaving()
         }
 
         init {
@@ -131,6 +145,11 @@ class OverlayWindow(
         override fun onWindowFocusChanged(hasFocus: Boolean) {
             super.onWindowFocusChanged(hasFocus)
             if (hasFocus) seen = true
+        }
+
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            onTouch()
+            return super.dispatchTouchEvent(event)
         }
 
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {

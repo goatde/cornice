@@ -45,13 +45,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application), W
     var settingsOpen by mutableStateOf(false)
         private set
     var query by mutableStateOf("")
+    /** Si sta scegliendo un widget per la Home: l'elenco lo tiene l'Activity. */
+    private var choosingWidget = false
 
     // Dopo lo stato qui sopra, che legge appena parte.
     private val tiling = WorkspaceController(application, viewModelScope, this)
 
     val wallpapers: WallpaperState get() = wallpaper.state
     val workspaces: Workspaces get() = tiling.workspaces
-    override val panelOpen: Boolean get() = settingsOpen || wallpapers.open
+    override val panelOpen: Boolean get() = settingsOpen || wallpapers.open || choosingWidget
 
     val dock: List<AppEntry>
         get() = apps.associateBy { it.key }.let { byKey -> dockKeys.mapNotNull(byKey::get) }
@@ -78,6 +80,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application), W
 
     fun closePanels() {
         shut()
+        tiling.reopenIfBack()
+    }
+
+    fun chooseWidget(choosing: Boolean) {
+        choosingWidget = choosing
         tiling.reopenIfBack()
     }
 

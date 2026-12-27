@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Parcel
 import android.provider.DocumentsContract
 import android.provider.Settings
+import android.util.SparseIntArray
 import androidx.lifecycle.lifecycleScope
 import dev.cornice.launcher.config.ConfigFile
 import dev.cornice.launcher.config.Language
@@ -69,6 +70,7 @@ import dev.cornice.launcher.ui.OverApps
 import dev.cornice.launcher.ui.RailHandle
 import dev.cornice.launcher.ui.RailState
 import dev.cornice.launcher.ui.WallpaperActions
+import dev.cornice.launcher.ui.WidgetPickerState
 import dev.cornice.launcher.ui.WorkspaceActions
 import dev.cornice.launcher.ui.WorkspaceState
 import dev.cornice.launcher.ui.systemColors
@@ -148,6 +150,12 @@ class MainActivity : ComponentActivity() {
         panel.restoreState(savedInstanceState)
         home.cleanUp()
         home.beforeOpen = model::closePanels
+        home.beforePicker = {
+            closePanels()
+            makeWay()
+        }
+        home.onChoosing = { model.chooseWidget(home.choosing) }
+        model.chooseWidget(home.choosing)
         // Qui e non al ripristino: l'Activity può essere ricreata mentre la coda della Home va avanti.
         home.onRestored = panel::continueRestore
 
@@ -224,6 +232,7 @@ class MainActivity : ComponentActivity() {
                 toggle = {
                     if (!model.wallpapers.open) makeWay()
                     model.toggleWallpapers()
+                    home.closePicker()
                 },
                 pickFolder = {
                     try {
@@ -238,8 +247,8 @@ class MainActivity : ComponentActivity() {
             settings = SettingsActions(
                 toggle = {
                     if (!model.settingsOpen) makeWay()
-                    home.closePicker()
                     model.toggleSettings()
+                    home.closePicker()
                 },
                 change = { OptionsStore.save(this, it) },
                 themedIcons = model::useThemedIcons,
@@ -283,11 +292,13 @@ class MainActivity : ComponentActivity() {
         }
         overlay = OverlayWindow(this, onBack = ::closePanels) {
             val rail = railState()
+            val widgetColors = widgetColors()
             CorniceTheme {
                 OverApps(
                     drawer = drawerState(),
                     settings = settingsState(rail),
                     wallpapers = model.wallpapers,
+                    widgets = WidgetPickerState(home.pickerOpen, home.choices, widgetColors),
                     menu = dotMenu?.let { (index, anchor) ->
                         model.workspaceApps[index].takeIf { it.isNotEmpty() }?.let { DotMenu(index, it, anchor) }
                     },
@@ -297,7 +308,7 @@ class MainActivity : ComponentActivity() {
                     actions = actions,
                     onClosing = overlay::letThrough,
                     // Dopo, non dentro la composizione che si sta per togliere.
-                    onClosed = { window.decorView.post { if (!model.drawerOpen && !model.panelOpen && dotMenu == null && !railOut) overlay.remove() } },
+                    onClosed = { window.decorView.post { if (!model.drawerOpen && !panelOpen && dotMenu == null && !railOut) overlay.remove() } },
                     onHidden = { neverSeen -> window.decorView.post { overlayHidden(neverSeen) } },
                 )
             }
@@ -319,11 +330,10 @@ class MainActivity : ComponentActivity() {
             val timer by FocusSettingsStore.settings.collectAsStateWithLifecycle()
             val today by FocusTimer.todayMinutes.collectAsStateWithLifecycle()
             val dock = remember(model.apps, model.dockKeys) { model.dock }
-            val seeds by WallpaperPalette.seeds.collectAsStateWithLifecycle()
-            val widgetColors = remember(seeds) { seeds?.let(::systemColors) }
+            val widgetColors = widgetColors()
 
             // La barra richiamata rientra da sola, se non si sta usando niente di quello che apre.
-            val busy = model.drawerOpen || model.panelOpen || home.pickerOpen || dotMenu != null
+            val busy = model.drawerOpen || panelOpen || dotMenu != null
             LaunchedEffect(railOut, busy, model.workspaces.current) {
                 if (railOut && !busy) {
                     delay(RAIL_TIME)
@@ -352,9 +362,7 @@ class MainActivity : ComponentActivity() {
                         onTop = onTop,
                         workspaces = rail.workspaces,
                         widgets = home.widgets,
-                        widgetColors = widgetColors,
-                        widgetPickerOpen = home.pickerOpen,
-                        widgetChoices = home.choices,
+                        picker = WidgetPickerState(home.pickerOpen, home.choices, widgetColors),
                     ),
                     actions,
                 )
@@ -369,7 +377,7 @@ class MainActivity : ComponentActivity() {
         home.start()
         model.homeInView(true)
         // Lasciate aperte per andare a dare un permesso o a scegliere un file.
-        if (model.panelOpen && windowsStay()) showOverlay()
+        if (panelOpen && windowsStay()) showOverlay()
         @Suppress("DEPRECATION") // Deprecato per chi lo manda, non per chi lo riceve.
         registerReceiver(leaving, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), RECEIVER_NOT_EXPORTED)
     }
@@ -384,7 +392,7 @@ class MainActivity : ComponentActivity() {
         model.homeInView(false)
         // La Home non si vede più: schermo spento, blocco o un'app a tutto schermo.
         if (overlay.shown) {
-            if (!model.panelOpen) closePanels()
+            if (!panelOpen) closePanels()
             overlay.remove()
         }
         // Ogni volta che si lascia la Home: il file è sempre quello dell'ultima sistemazione.
@@ -416,6 +424,15 @@ class MainActivity : ComponentActivity() {
         }
         return RailState(now, battery, options, workspaces)
     }
+
+    @Composable
+    private fun widgetColors(): SparseIntArray? {
+        val seeds by WallpaperPalette.seeds.collectAsStateWithLifecycle()
+        return remember(seeds) { seeds?.let(::systemColors) }
+    }
+
+    /** Un pannello della Home che si vede ora. Un widget che aspetta il permesso invece ha il selettore già chiuso. */
+    private val panelOpen get() = model.settingsOpen || model.wallpapers.open || home.pickerOpen
 
     @Composable
     private fun settingsState(rail: RailState): SettingsState {
@@ -512,7 +529,7 @@ class MainActivity : ComponentActivity() {
     /** Se le finestre del workspace non si possono togliere di mezzo: né Shizuku né il servizio di accessibilità. */
     private fun windowsStay() = tiling && !Shell.active && !HomeKey.ready.value
 
-    /** Prima di aprire impostazioni o sfondi: si tolgono le finestre, o i pannelli si aprono sopra di loro. */
+    /** Prima di aprire impostazioni, sfondi o scelta dei widget: si tolgono le finestre, o i pannelli si aprono sopra di loro. */
     private fun makeWay() {
         if (windowsStay() && showOverlay()) return closePanels()
         if (!hideWindows(panel = false)) raise()
@@ -547,7 +564,7 @@ class MainActivity : ComponentActivity() {
     private fun overlayHidden(neverSeen: Boolean) {
         if (!overlay.shown) return
         overlay.remove()
-        if (neverSeen && (model.drawerOpen || model.panelOpen || railOut)) {
+        if (neverSeen && (model.drawerOpen || panelOpen || railOut)) {
             model.stopLaunching()
             FreeWindows.raiseHome(this)
         } else {
@@ -557,6 +574,7 @@ class MainActivity : ComponentActivity() {
 
     private fun openDrawer() {
         dotMenu = null
+        home.closePicker()
         model.openDrawer()
     }
 

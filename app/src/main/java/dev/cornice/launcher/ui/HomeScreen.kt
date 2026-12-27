@@ -88,9 +88,14 @@ data class HomeState(
     /** Null se le finestre affiancate sono spente. */
     val workspaces: WorkspaceState?,
     val widgets: List<PlacedWidget>,
-    val widgetColors: SparseIntArray?,
-    val widgetPickerOpen: Boolean,
-    val widgetChoices: List<WidgetChoice>?,
+    val picker: WidgetPickerState,
+)
+
+class WidgetPickerState(
+    val open: Boolean,
+    /** null mentre si caricano. */
+    val choices: List<WidgetChoice>?,
+    val colors: SparseIntArray?,
 )
 
 class HomeActions(
@@ -128,7 +133,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
     val hasTiles = state.workspaces?.let { it.apps[it.current].isNotEmpty() } == true
     // Senza il permesso la barra non può tornare sopra le finestre: finché ce ne sono resta in vista.
     val style = if (hasTiles && !state.settings.overApps) FrameStyle.Full else options.frame
-    val clear = !state.drawer.open && !state.wallpapers.open && !state.widgetPickerOpen && !state.settings.open
+    val clear = !state.drawer.open && !state.wallpapers.open && !state.picker.open && !state.settings.open
     val edges = rememberFrameEdges(
         style,
         railOut = state.railOut && !state.overApps,
@@ -223,7 +228,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                 CompositionLocalProvider(LocalCovered provides covered) {
                     WidgetArea(
                         state.widgets,
-                        state.widgetColors,
+                        state.picker.colors,
                         actions.widgets,
                         onBounds = { id, bounds -> if (bounds == null) widgetBounds.remove(id) else widgetBounds[id] = bounds },
                         side = if (roomy) 240.dp else 0.dp,
@@ -289,28 +294,11 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                         )
                     }
 
-                    AnimatedVisibility(
-                        visible = state.widgetPickerOpen,
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                        enter = slideInVertically { it },
-                        exit = slideOutVertically { it },
-                    ) {
-                        WidgetPicker(
-                            state.widgetChoices,
-                            state.widgetColors,
-                            actions.widgets,
-                            modifier = Modifier
-                                .widthIn(max = 1000.dp)
-                                .fillMaxWidth()
-                                .fillMaxHeight(0.82f)
-                                .pointerInput(Unit) { detectTapGestures { } },
-                            onClose = actions.closePanels,
-                            // Il timer no: nella Home c'è già la colonna dello studio.
-                            builtIn = listOf(MEDIA_WIDGET),
-                        )
-                    }
-
                     if (!state.overApps) {
+                        val picker = remember { MutableTransitionState(false) }
+                        picker.targetState = state.picker.open
+                        SlidingWidgetPicker(picker, state.picker, actions)
+
                         val wallpapers = remember { MutableTransitionState(false) }
                         wallpapers.targetState = state.wallpapers.open
                         SlidingWallpapers(wallpapers, state.wallpapers, actions.wallpapers)
@@ -335,6 +323,31 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
  */
 @Composable
 fun systemBottom(): Dp = WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding()
+
+/** La scelta dei widget che sale dal bordo in basso, uguale nella Home e sopra le app. */
+@Composable
+fun BoxScope.SlidingWidgetPicker(slide: MutableTransitionState<Boolean>, state: WidgetPickerState, actions: HomeActions) {
+    AnimatedVisibility(
+        visibleState = slide,
+        modifier = Modifier.align(Alignment.BottomCenter),
+        enter = slideInVertically { it },
+        exit = slideOutVertically { it },
+    ) {
+        WidgetPicker(
+            state.choices,
+            state.colors,
+            actions.widgets,
+            modifier = Modifier
+                .widthIn(max = 1000.dp)
+                .fillMaxWidth()
+                .fillMaxHeight(0.82f)
+                .pointerInput(Unit) { detectTapGestures { } },
+            onClose = actions.closePanels,
+            // Il timer no: nella Home c'è già la colonna dello studio.
+            builtIn = listOf(MEDIA_WIDGET),
+        )
+    }
+}
 
 /** Gli sfondi che salgono dal bordo in basso, uguali nella Home e sopra le app. */
 @Composable

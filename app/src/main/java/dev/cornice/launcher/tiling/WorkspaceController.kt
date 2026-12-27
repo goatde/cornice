@@ -51,7 +51,7 @@ private const val RETRY_MS = 1_000L
 /** Quello che i workspace chiedono alla Home. */
 interface WorkspaceHost {
     val apps: List<AppEntry>
-    /** Impostazioni o sfondi aperti: le finestre li coprirebbero. */
+    /** Impostazioni, sfondi o scelta dei widget aperti: le finestre li coprirebbero. */
     val panelOpen: Boolean
     fun launch(app: AppEntry, options: Bundle)
 }

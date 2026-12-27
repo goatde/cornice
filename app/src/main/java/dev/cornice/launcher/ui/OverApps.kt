@@ -64,12 +64,13 @@ fun ReportMenuFocus() {
 /** Il menu di un pallino. [anchor] è il pallino in pixel dello schermo: sta nella finestra della Home. */
 class DotMenu(val index: Int, val apps: List<AppEntry>, val anchor: IntRect)
 
-/** Quello che Cornice mostra sopra le altre app: l'elenco, il menu di un pallino, le impostazioni o gli sfondi. */
+/** Quello che Cornice mostra sopra le altre app: l'elenco, il menu di un pallino, le impostazioni, gli sfondi o la scelta dei widget. */
 @Composable
 fun OverApps(
     drawer: DrawerState,
     settings: SettingsState,
     wallpapers: WallpaperState,
+    widgets: WidgetPickerState,
     menu: DotMenu?,
     /** La barra nascosta, richiamata sopra le finestre. */
     railOut: Boolean,
@@ -89,7 +90,9 @@ fun OverApps(
     settingsSlide.targetState = settings.open
     val wallpaperSlide = remember { MutableTransitionState(false) }
     wallpaperSlide.targetState = wallpapers.open
-    val open = drawer.open || menu != null || railOut || settings.open || wallpapers.open
+    val pickerSlide = remember { MutableTransitionState(false) }
+    pickerSlide.targetState = widgets.open
+    val open = widgets.open || drawer.open || menu != null || railOut || settings.open || wallpapers.open
     val style = rail.options.frame
     val systemBottom = systemBottom()
     // Parte da nascosta: appena aperta la finestra, la barra deve scorrere dentro e non comparire di colpo.
@@ -97,7 +100,7 @@ fun OverApps(
     LaunchedEffect(railOut) { out = railOut }
     val edges = rememberFrameEdges(style, railOut = out, shown = open, systemBottom = systemBottom)
     val railIn by remember(edges, style) { derivedStateOf { style == FrameStyle.Full || edges.insets.left <= EdgeWidth } }
-    val gone = !open && railIn && listOf(slide, settingsSlide, wallpaperSlide).all { it.isIdle && !it.currentState }
+    val gone = !open && railIn && listOf(slide, settingsSlide, wallpaperSlide, pickerSlide).all { it.isIdle && !it.currentState }
     // Le impostazioni pendono dall'alto: si chiudono in su, come nella Home. Il resto in giù.
     val closesUp by rememberUpdatedState(settings.open)
     LaunchedEffect(open) { if (!open) onClosing() }
@@ -151,6 +154,7 @@ fun OverApps(
                 SlidingDrawer(slide, drawer, actions, roomy, systemBottom)
             }
             Box(Modifier.fillMaxSize().padding(top = above).insideFrame(edges).clipToBounds()) {
+                SlidingWidgetPicker(pickerSlide, widgets, actions)
                 SlidingWallpapers(wallpaperSlide, wallpapers, actions.wallpapers)
                 SlidingSettings(settingsSlide, settings, rail.now, actions.settings, panelHeight)
             }

@@ -11,13 +11,16 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
+import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +37,9 @@ import dev.cornice.launcher.config.OptionsStore
 import dev.cornice.launcher.focus.FocusSettingsStore
 import dev.cornice.launcher.focus.FocusTimer
 import dev.cornice.launcher.focus.Phase
+import dev.cornice.launcher.tiling.FreeWindows
+import dev.cornice.launcher.tiling.OverlayWindow
+import dev.cornice.launcher.tiling.Shell
 import dev.cornice.launcher.ui.CorniceTheme
 import dev.cornice.launcher.ui.PanelScreen
 import dev.cornice.launcher.ui.PanelState
@@ -51,6 +57,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 private const val LOCK_CHECK_MS = 500L
+private const val OVER_HIDDEN_MS = 1_500L
 
 /**
  * Il tablet quando non ci studi. Si vede anche sopra la schermata di blocco, per questo è
@@ -67,6 +74,24 @@ class PanelActivity : ComponentActivity() {
     private val onUnlocked = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = refreshLock()
     }
+    /**
+     * One UI tiene le finestre delle app sopra ogni Activity: se non si possono togliere, il pannello si disegna in una
+     * finestra sopra di loro. Mai da bloccato: lì le finestre non si vedono, e basta l'Activity.
+     */
+    private val over by lazy {
+        OverlayWindow(
+            this,
+            onBack = { if (widgets.pickerOpen) widgets.closePicker() else finish() },
+            // Uscendo ci pensa onStop. Spegnendo lo schermo il pannello deve restare.
+            onLeaving = {},
+            hide = WindowInsets.Type.systemBars(),
+            onTouch = PresenceService::noteTouch,
+        ) { Content() }
+    }
+    /** Quando si è aperta la finestra sopra le app: se non prende mai il focus, un'altra app la nasconde. */
+    private var overSince = 0L
+    private var overHidden = false
+
     /** I widget sono già pronti: tornando in vista la fotocamera non deve più aspettarli. */
     private var loaded = false
     private var screensaverOn by mutableStateOf(false)
@@ -144,66 +169,69 @@ class PanelActivity : ComponentActivity() {
             }
         }
 
-        setContent {
-            val now by rememberNow(60_000)
-            val battery by rememberBattery()
-            val focus by FocusTimer.state.collectAsStateWithLifecycle()
-            val today by FocusTimer.todayMinutes.collectAsStateWithLifecycle()
-            val options by OptionsStore.options.collectAsStateWithLifecycle()
-            val week by FocusTimer.weekMinutes.collectAsStateWithLifecycle()
-            val alarms = remember { getSystemService(AlarmManager::class.java) }
-            val seeds by WallpaperPalette.seeds.collectAsStateWithLifecycle()
+        setContent { if (!over.shown) Content() }
+    }
 
-            // Prima si chiude l'elenco dei widget; solo dopo "indietro" esce dal pannello.
-            BackHandler(enabled = widgets.pickerOpen) { widgets.closePicker() }
+    @Composable
+    private fun Content() {
+        val now by rememberNow(60_000)
+        val battery by rememberBattery()
+        val focus by FocusTimer.state.collectAsStateWithLifecycle()
+        val today by FocusTimer.todayMinutes.collectAsStateWithLifecycle()
+        val options by OptionsStore.options.collectAsStateWithLifecycle()
+        val week by FocusTimer.weekMinutes.collectAsStateWithLifecycle()
+        val alarms = remember { getSystemService(AlarmManager::class.java) }
+        val seeds by WallpaperPalette.seeds.collectAsStateWithLifecycle()
 
-            val timer by FocusSettingsStore.settings.collectAsStateWithLifecycle()
-            val pause = focus.running && focus.phase == Phase.BREAK
+        // Prima si chiude l'elenco dei widget; solo dopo "indietro" esce dal pannello.
+        BackHandler(enabled = widgets.pickerOpen) { widgets.closePicker() }
 
-            CorniceTheme(dark = true, tint = timer.breakColor.takeIf { pause }) {
-                PanelScreen(
-                    PanelState(
-                        now = now,
-                        battery = battery,
-                        focus = focus,
-                        todayMinutes = today,
-                        weekMinutes = week,
-                        nextAlarm = remember(now) { alarms.nextAlarmClock?.triggerTime },
-                        // Spento nelle impostazioni, il pannello non lo propone.
-                        sensorAllowed = sensorAllowed || !options.presence,
-                        screensaverOn = screensaverOn && options.presence,
-                        timer = timer,
-                        timerOpened = timerOpened,
-                    ),
-                    onEnableSensor = { requestCamera.launch(Manifest.permission.CAMERA) },
-                    onScreensaver = ::openScreensaverSettings,
-                    onExit = ::finish,
-                    onSkip = { FocusTimer.skip(this) },
-                    onExtend = { FocusTimer.extend(this) },
-                    onLoaded = {
-                        loaded = true
-                        PresenceService.panelLoaded.value = true
-                    },
-                    widgets = PanelWidgets(
-                        pages = widgets.pages,
-                        colors = remember(seeds) { seeds?.let(::systemColors) },
-                        unlocked = unlocked,
-                        pickerOpen = widgets.pickerOpen,
-                        choices = widgets.choices,
-                        actions = widgets.actions,
-                        closePicker = widgets::closePicker,
-                        unlock = ::unlock,
-                        added = widgets.added,
-                        addedSeen = widgets::addedSeen,
-                        addTo = widgets::openPickerFor,
-                        swap = widgets::swap,
-                        separate = widgets::separate,
-                        join = widgets::join,
-                        startTimer = ::startTimer,
-                        stopTimer = { FocusTimer.stop(this) },
-                    ),
-                )
-            }
+        val timer by FocusSettingsStore.settings.collectAsStateWithLifecycle()
+        val pause = focus.running && focus.phase == Phase.BREAK
+
+        CorniceTheme(dark = true, tint = timer.breakColor.takeIf { pause }) {
+            PanelScreen(
+                PanelState(
+                    now = now,
+                    battery = battery,
+                    focus = focus,
+                    todayMinutes = today,
+                    weekMinutes = week,
+                    nextAlarm = remember(now) { alarms.nextAlarmClock?.triggerTime },
+                    // Spento nelle impostazioni, il pannello non lo propone.
+                    sensorAllowed = sensorAllowed || !options.presence,
+                    screensaverOn = screensaverOn && options.presence,
+                    timer = timer,
+                    timerOpened = timerOpened,
+                ),
+                onEnableSensor = { requestCamera.launch(Manifest.permission.CAMERA) },
+                onScreensaver = ::openScreensaverSettings,
+                onExit = ::finish,
+                onSkip = { FocusTimer.skip(this) },
+                onExtend = { FocusTimer.extend(this) },
+                onLoaded = {
+                    loaded = true
+                    PresenceService.panelLoaded.value = true
+                },
+                widgets = PanelWidgets(
+                    pages = widgets.pages,
+                    colors = remember(seeds) { seeds?.let(::systemColors) },
+                    unlocked = unlocked,
+                    pickerOpen = widgets.pickerOpen,
+                    choices = widgets.choices,
+                    actions = widgets.actions,
+                    closePicker = widgets::closePicker,
+                    unlock = ::unlock,
+                    added = widgets.added,
+                    addedSeen = widgets::addedSeen,
+                    addTo = widgets::openPickerFor,
+                    swap = widgets::swap,
+                    separate = widgets::separate,
+                    join = widgets::join,
+                    startTimer = ::startTimer,
+                    stopTimer = { FocusTimer.stop(this) },
+                ),
+            )
         }
     }
 
@@ -211,6 +239,17 @@ class PanelActivity : ComponentActivity() {
     private fun refreshLock() {
         unlocked = !keyguard.isKeyguardLocked && !keyguard.isDeviceLocked
         if (!unlocked) widgets.closePicker()
+        goOverWindows()
+    }
+
+    private fun goOverWindows() {
+        val started = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || PresenceService.panelVisible
+        val covered = OptionsStore.options.value.tiling && !Shell.active && FreeWindows.supported(this)
+        if (over.shown && !over.seen && SystemClock.uptimeMillis() - overSince > OVER_HIDDEN_MS) overHidden = true
+        if (!started || !unlocked || !covered || overHidden || isFinishing) return over.remove()
+        if (over.shown || !OverlayWindow.allowed(this) || !over.show()) return
+        overSince = SystemClock.uptimeMillis()
+        over.keepScreenOn(PresenceService.present.value)
     }
 
     private fun unlock() {
@@ -237,6 +276,7 @@ class PanelActivity : ComponentActivity() {
     private fun keepScreenOn(present: Boolean) {
         if (present) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        over.keepScreenOn(present)
     }
 
     /** Da Android 14 un servizio con la fotocamera può partire solo con l'app in primo piano. */
@@ -281,8 +321,20 @@ class PanelActivity : ComponentActivity() {
         registerReceiver(onUnlocked, IntentFilter(Intent.ACTION_USER_PRESENT))
     }
 
+    override fun onPause() {
+        super.onPause()
+        if (isFinishing) over.remove()
+    }
+
+    override fun onDestroy() {
+        over.remove()
+        super.onDestroy()
+    }
+
     override fun onStop() {
         super.onStop()
+        over.remove()
+        overHidden = false
         PresenceService.panelVisible = false
         _shown.value = false
         widgets.stop()
