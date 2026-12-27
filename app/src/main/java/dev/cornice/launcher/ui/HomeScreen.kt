@@ -102,6 +102,8 @@ class HomeActions(
     val showRail: (Boolean) -> Unit,
     /** Da che altezza dello schermo parte la Home. */
     val placed: (Int) -> Unit,
+    /** Se serve la linguetta: ha una finestra sua, sopra le app. */
+    val handle: (Boolean) -> Unit,
     val query: (String) -> Unit,
     val startFocus: (Phase, Int) -> Unit,
     val stopFocus: () -> Unit,
@@ -134,6 +136,8 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
         shown = !clear || state.railOut,
         systemBottom = systemBottom,
     )
+    val handle = hasTiles && clear && style != FrameStyle.Full && !state.railOut
+    LaunchedEffect(handle) { actions.handle(handle) }
     // I widget non seguono la barra che va e viene: ognuno si dovrebbe ridisegnare a ogni passo.
     val still = FrameInsets(
         left = if (options.frame == FrameStyle.Full) RailWidth else EdgeWidth,
@@ -244,9 +248,6 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                     actions,
                     systemBottom,
                 )
-                if (hasTiles && clear && style != FrameStyle.Full && !state.railOut) {
-                    RailHandle(onOpen = { actions.showRail(true) }, Modifier.align(Alignment.CenterStart))
-                }
 
                 // Tutto quello che è attaccato alla cornice la segue mentre si muove.
                 Box(Modifier.fillMaxSize().insideFrame(edges).clipToBounds()) {

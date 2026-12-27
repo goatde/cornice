@@ -54,6 +54,7 @@ import dev.cornice.launcher.focus.Phase
 import dev.cornice.launcher.panel.PanelActivity
 import dev.cornice.launcher.apps.AppEntry
 import dev.cornice.launcher.tiling.FreeWindows
+import dev.cornice.launcher.tiling.HandleWindow
 import dev.cornice.launcher.tiling.HomeKey
 import dev.cornice.launcher.tiling.OverlayWindow
 import dev.cornice.launcher.tiling.Shell
@@ -65,6 +66,7 @@ import dev.cornice.launcher.ui.HomeActions
 import dev.cornice.launcher.ui.HomeScreen
 import dev.cornice.launcher.ui.HomeState
 import dev.cornice.launcher.ui.OverApps
+import dev.cornice.launcher.ui.RailHandle
 import dev.cornice.launcher.ui.RailState
 import dev.cornice.launcher.ui.WallpaperActions
 import dev.cornice.launcher.ui.WorkspaceActions
@@ -92,6 +94,9 @@ class MainActivity : ComponentActivity() {
     /** La barra laterale nascosta è stata richiamata con un gesto. */
     private var railOut by mutableStateOf(false)
     private var homeTop by mutableStateOf(0)
+    private var wantsHandle = false
+    private var inView = false
+    private lateinit var handle: HandleWindow
     /** Passando dalla cronologia la Home a volte non riceve nemmeno onNewIntent. */
     private val leaving = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -171,6 +176,10 @@ class MainActivity : ComponentActivity() {
                 railOut = out
             },
             placed = { homeTop = it },
+            handle = {
+                wantsHandle = it
+                showHandle()
+            },
             query = { model.query = it },
             startFocus = { phase, minutes ->
                 askNotificationsOnce()
@@ -269,6 +278,9 @@ class MainActivity : ComponentActivity() {
             ),
         )
 
+        handle = HandleWindow(this) {
+            CorniceTheme { RailHandle(onOpen = { actions.showRail(true) }) }
+        }
         overlay = OverlayWindow(this, onBack = ::closePanels) {
             CorniceTheme {
                 OverApps(
@@ -366,6 +378,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        inView = true
+        showHandle()
         home.start()
         model.homeInView(true)
         @Suppress("DEPRECATION") // Deprecato per chi lo manda, non per chi lo riceve.
@@ -374,6 +388,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        // Schermo spento, blocco o app a tutto schermo: la linguetta non deve restare sopra.
+        inView = false
+        showHandle()
         home.stop()
         unregisterReceiver(leaving)
         model.homeInView(false)
@@ -389,6 +406,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         overlay.remove()
+        handle.show(false)
         super.onDestroy()
     }
 
@@ -505,6 +523,8 @@ class MainActivity : ComponentActivity() {
         overApps = OverlayWindow.allowed(this)
         return tiling && overApps && overlay.show()
     }
+
+    private fun showHandle() = handle.show(wantsHandle && inView && OverlayWindow.allowed(this))
 
     /** Un'app ha nascosto gli overlay: l'elenco passa alla Home, come senza permesso. */
     private fun overlayHidden(neverSeen: Boolean) {
