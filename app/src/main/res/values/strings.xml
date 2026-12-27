@@ -182,6 +182,11 @@
     <string name="lock_wallpaper_detail">From the next wallpaper you choose</string>
     <string name="show_study">Study on the home screen</string>
     <string name="show_study_detail">The column on the right</string>
+    <string name="rail">Buttons in the side bar</string>
+    <string name="rail_wallpapers">Wallpapers and colors</string>
+    <string name="rail_settings">Cornice settings</string>
+    <string name="rail_settings_detail">Without it, swipe down on an empty part of the home screen</string>
+    <string name="rail_panel">Panel</string>
     <string name="choose_wallpaper">Choose the wallpaper</string>
 
     <!-- Settings: experimental -->

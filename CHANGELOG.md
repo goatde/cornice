@@ -12,6 +12,8 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 - A break opens the panel full screen, in a bright color you can choose, even without the timer among its
   widgets. It goes away when you get back to studying. During a break you can add five minutes or skip it.
 - A sound for the end of a session and one for the end of a break.
+- The wallpaper, settings and panel buttons in the side bar can be hidden, one by one. Swiping down on an
+  empty part of the home screen still opens the settings.
 - The choices of the timer are saved in the configuration file with the rest.
 
 ### Fixed

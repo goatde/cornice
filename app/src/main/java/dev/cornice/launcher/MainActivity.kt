@@ -211,6 +211,7 @@ class MainActivity : ComponentActivity() {
                 change = { OptionsStore.save(this, it) },
                 themedIcons = model::useThemedIcons,
                 openWallpapers = model::toggleWallpapers,
+                openPanel = { openPanel(Intent(this, PanelActivity::class.java)) },
                 restoreConfig = {
                     try {
                         openConfig.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))

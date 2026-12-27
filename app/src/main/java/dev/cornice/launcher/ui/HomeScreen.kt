@@ -126,6 +126,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
             Rail(
                 now = state.now,
                 battery = state.battery,
+                options = state.settings.options,
                 onApps = actions.toggleDrawer,
                 onWallpapers = actions.wallpapers.toggle,
                 onPanel = actions.openPanel,

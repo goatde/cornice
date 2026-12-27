@@ -21,6 +21,10 @@ data class Options(
     val separateWorkspaces: Boolean = false,
     /** Con le app affiancate: Shizuku dà a Cornice i poteri della shell per spostare le finestre aperte. */
     val shizukuWindows: Boolean = false,
+    /** I tasti in fondo alla barra. Senza, le impostazioni si aprono con il gesto in giù e il resto da lì. */
+    val railWallpapers: Boolean = true,
+    val railSettings: Boolean = true,
+    val railPanel: Boolean = true,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("showStudy", showStudy)
@@ -30,6 +34,9 @@ data class Options(
         .put("tiling", tiling)
         .put("separateWorkspaces", separateWorkspaces)
         .put("shizukuWindows", shizukuWindows)
+        .put("railWallpapers", railWallpapers)
+        .put("railSettings", railSettings)
+        .put("railPanel", railPanel)
 
     companion object {
         val BATTERY_CHOICES = listOf(0, 30, 120)
@@ -44,6 +51,9 @@ data class Options(
                 json.optBoolean("tiling", base.tiling),
                 json.optBoolean("separateWorkspaces", base.separateWorkspaces),
                 json.optBoolean("shizukuWindows", base.shizukuWindows),
+                json.optBoolean("railWallpapers", base.railWallpapers),
+                json.optBoolean("railSettings", base.railSettings),
+                json.optBoolean("railPanel", base.railPanel),
             )
         }
     }

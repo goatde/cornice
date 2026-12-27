@@ -1,6 +1,8 @@
 package dev.cornice.launcher.ui
 
 import android.text.format.DateFormat
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.cornice.launcher.R
+import dev.cornice.launcher.config.Options
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -45,6 +48,7 @@ fun TemporalAccessor.showDate(fields: String, locale: Locale): String =
 fun Rail(
     now: Long,
     battery: Battery?,
+    options: Options,
     onApps: () -> Unit,
     onWallpapers: () -> Unit,
     onPanel: () -> Unit,
@@ -102,28 +106,21 @@ fun Rail(
                 BatteryLabel(battery)
                 Spacer(Modifier.height(8.dp))
             }
-            IconButton(onClick = onWallpapers, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    painterResource(R.drawable.ic_palette),
-                    contentDescription = stringResource(R.string.wallpapers_and_colors),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = onSettings, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    painterResource(R.drawable.ic_settings),
-                    contentDescription = stringResource(R.string.cornice_settings),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = onPanel, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    painterResource(R.drawable.ic_panel),
-                    contentDescription = stringResource(R.string.open_panel),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            if (options.railWallpapers) RailButton(R.drawable.ic_palette, R.string.wallpapers_and_colors, onWallpapers)
+            if (options.railSettings) RailButton(R.drawable.ic_settings, R.string.cornice_settings, onSettings)
+            if (options.railPanel) RailButton(R.drawable.ic_panel, R.string.open_panel, onPanel)
         }
+    }
+}
+
+@Composable
+private fun RailButton(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        Icon(
+            painterResource(icon),
+            contentDescription = stringResource(label),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

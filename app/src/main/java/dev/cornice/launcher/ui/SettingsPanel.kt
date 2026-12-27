@@ -78,6 +78,7 @@ class SettingsActions(
     val change: (Options) -> Unit,
     val themedIcons: (Boolean) -> Unit,
     val openWallpapers: () -> Unit,
+    val openPanel: () -> Unit,
     /** Apre il selettore di file nella cartella della configurazione. */
     val restoreConfig: () -> Unit,
     /** Apre la pagina di Android con il permesso di stare sopra le altre app. */
@@ -111,11 +112,13 @@ fun SettingsPanel(state: SettingsState, today: LocalDate, actions: SettingsActio
                         }
                         Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) {
                             SensorCard(state, actions)
+                            RailCard(state.options, actions)
                             SystemCard(state.battery)
                         }
                     }
                 } else {
                     LookCard(state, actions)
+                    RailCard(state.options, actions)
                     SensorCard(state, actions)
                     SystemCard(state.battery)
                     BackupCard(state, actions)
@@ -192,6 +195,24 @@ private fun LookCard(state: SettingsState, actions: SettingsActions) = Section(s
     }
     FilledTonalButton(onClick = actions.openWallpapers) { Text(stringResource(R.string.choose_wallpaper)) }
     LanguageChoice()
+}
+
+/** I tasti in fondo alla barra a sinistra: chi non li usa li toglie. */
+@Composable
+private fun RailCard(options: Options, actions: SettingsActions) = Section(stringResource(R.string.rail)) {
+    Toggle(stringResource(R.string.rail_wallpapers), null, options.railWallpapers) {
+        actions.change(options.copy(railWallpapers = it))
+    }
+    Toggle(stringResource(R.string.rail_settings), stringResource(R.string.rail_settings_detail), options.railSettings) {
+        actions.change(options.copy(railSettings = it))
+    }
+    Toggle(stringResource(R.string.rail_panel), null, options.railPanel) {
+        actions.change(options.copy(railPanel = it))
+    }
+    // Il tasto della barra è l'unica altra strada per il pannello.
+    if (!options.railPanel) {
+        FilledTonalButton(onClick = actions.openPanel) { Text(stringResource(R.string.open_panel)) }
+    }
 }
 
 /** La lingua di Cornice. La ricorda Android, che la mostra anche nelle sue impostazioni e poi ricrea l'Activity. */

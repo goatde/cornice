@@ -179,6 +179,11 @@
     <string name="lock_wallpaper_detail">Dal prossimo sfondo che scegli</string>
     <string name="show_study">Studio nella Home</string>
     <string name="show_study_detail">La colonna a destra</string>
+    <string name="rail">Tasti nella barra laterale</string>
+    <string name="rail_wallpapers">Sfondi e colori</string>
+    <string name="rail_settings">Impostazioni di Cornice</string>
+    <string name="rail_settings_detail">Senza, scorri verso il basso su un punto vuoto della Home</string>
+    <string name="rail_panel">Pannello</string>
     <string name="choose_wallpaper">Scegli lo sfondo</string>
 
     <!-- Settings: experimental -->
