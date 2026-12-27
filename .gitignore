@@ -19,3 +19,6 @@ keystore.properties
 *.hprof
 .env
 cornice-config*.json
+
+# Prove sul dispositivo
+__pycache__/

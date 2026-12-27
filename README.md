@@ -85,8 +85,8 @@ design choices, the testing and the debugging are led by a human.
 
 Each build is installed with `adb` on a real tablet running One UI 6.1 as the work goes on. While a
 human tries it out, Claude monitors the system log, watching for crashes and collecting data from
-those tests, and it runs automated tests of its own. Alongside the tablet, Claude uses an emulator
-on the computer to cover stock Android.
+those tests, and it runs [automated tests](tools/device-tests/README.md) of its own. Alongside the
+tablet, Claude uses an emulator on the computer to cover stock Android.
 
 If you are not happy with AI-written code, this project is not for you.
 
