@@ -7,12 +7,14 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 ### Changed
 
 - Switching workspace now needs Shizuku or "Separate workspaces". Without them the windows could not be put
-  away, so there is one workspace, and tapping its dot lets you remove apps from it.
+  away, so there is one workspace and no dots in the side bar.
 - On a new installation the study column is hidden. Turn it on in the settings, under Appearance. If you are
   updating, it stays as you had it.
 
 ### Fixed
 
+- Without Shizuku, after closing every window, the next app opened in a corner as if the others were still
+  there. It now starts from the first place again.
 - Without Shizuku, switching workspace opened its apps again, even the ones you had closed. With "Separate
   workspaces" it now only switches; tap the dot again to bring its apps back.
 - With side-by-side apps on, but neither Shizuku nor "Separate workspaces", the settings, the wallpapers and

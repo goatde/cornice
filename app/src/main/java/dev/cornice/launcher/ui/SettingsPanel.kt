@@ -275,6 +275,7 @@ private fun BetaCard(state: SettingsState, actions: SettingsActions) = Section(s
         actions.change(options.copy(tiling = it, separateWorkspaces = it && options.separateWorkspaces))
     }
     if (options.tiling) Muted(stringResource(R.string.tiling_hint))
+    if (options.tiling && (state.shell == ShellState.Ready || state.homeKey)) Muted(stringResource(R.string.dots_hint))
     if (options.tiling && !state.overApps) {
         Muted(stringResource(R.string.over_apps_why))
         FilledTonalButton(onClick = actions.allowOverApps) { Text(stringResource(R.string.allow)) }

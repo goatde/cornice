@@ -179,6 +179,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application), W
     fun stopLaunching() = tiling.stopLaunching()
     fun homeInView(visible: Boolean) = tiling.homeInView(visible)
     fun homeOnTop(top: Boolean) = tiling.homeOnTop(top)
+    fun homeTouched() = tiling.homeTouched()
 
     fun openDetails(app: AppEntry) = repository.openDetails(app)
 

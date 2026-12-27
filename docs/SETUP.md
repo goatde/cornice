@@ -39,9 +39,8 @@ This part is experimental and off by default. It needs a tablet with freeform wi
 
 If you hid the side bar, tap the small handle on the left edge to bring it back over your windows.
 
-The dot under the button stands for your open apps: tap it to remove one. With Shizuku or "Separate
-workspaces" there are three dots, one per workspace. Tap one to switch to it, touch and hold it to remove an
-app.
+With Shizuku or "Separate workspaces" there are three dots under the button, one per workspace. Tap one to
+switch to it, touch and hold it to remove an app.
 
 ## Android says "App was denied access"
 

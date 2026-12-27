@@ -69,7 +69,7 @@ fun Rail(state: RailState, actions: HomeActions, modifier: Modifier = Modifier) 
             FilledIconButton(onClick = actions.toggleDrawer, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_apps), contentDescription = stringResource(R.string.all_apps))
             }
-            if (workspaces != null) WorkspaceDots(workspaces, actions.workspaces, Modifier.padding(top = 16.dp))
+            if (workspaces?.canSwitch == true) WorkspaceDots(workspaces, actions.workspaces, Modifier.padding(top = 16.dp))
         }
 
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {

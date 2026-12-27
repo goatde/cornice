@@ -197,7 +197,8 @@
     <string name="experimental">Sperimentale</string>
     <string name="tiling">App affiancate</string>
     <string name="tiling_detail">Fino a 3 app una accanto all\'altra, 4 con Shizuku</string>
-    <string name="tiling_hint">Tieni premuto il pallino nella barra per togliere un\'app. Alcune app si adattano male alle finestre piccole.</string>
+    <string name="tiling_hint">Alcune app si adattano male alle finestre piccole.</string>
+    <string name="dots_hint">I pallini nella barra sono i workspace: toccane uno per cambiare, tienilo premuto per togliere un\'app.</string>
     <string name="over_apps_why">Le app affiancate sono già attive. Con questo permesso l\'elenco si apre sopra le finestre; senza, torna davanti la Home e può coprirle.</string>
     <string name="denied_help">Se Android dice che l\'accesso è stato negato: apri le informazioni sull\'app, tocca i tre puntini in alto a destra, poi \"Consenti impostazioni con limitazioni\". I puntini compaiono solo dopo quel messaggio. Poi torna qui e riprova: si fa una volta sola.</string>
     <string name="open_app_info">Apri informazioni app</string>

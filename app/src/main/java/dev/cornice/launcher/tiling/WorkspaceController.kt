@@ -52,6 +52,11 @@ private const val RETRY_MS = 1_000L
 /** Dopo quanto, senza più Shizuku né accessibilità, resta un workspace solo. */
 private const val SWITCH_LOST_MS = 2_000L
 
+/** Entro quanto un tocco, o il ritorno in vista, spiega perché la Home è attiva. */
+private const val OWN_TOUCH_MS = 1_000L
+/** Tra un'app e l'altra la Home può essere attiva per un attimo. */
+private const val EMPTIED_MS = 700L
+
 /** Quello che i workspace chiedono alla Home. */
 interface WorkspaceHost {
     val apps: List<AppEntry>
@@ -86,6 +91,10 @@ class WorkspaceController(context: Context, private val scope: CoroutineScope, p
     private var parking = Parking()
     /** Le finestre ridotte per un pannello e non riaperte: finché restano giù non si rimettono a posto. */
     private var minimised = false
+    /** L'ultimo tocco sulla Home, e da quando si vede. */
+    private var touched = 0L
+    private var viewedSince = 0L
+    private var emptied: Job? = null
     private val canTile = FreeWindows.supported(context)
     private val power = context.getSystemService(PowerManager::class.java)
     private val keyguard = context.getSystemService(KeyguardManager::class.java)
@@ -632,6 +641,7 @@ class WorkspaceController(context: Context, private val scope: CoroutineScope, p
     }
 
     fun homeInView(visible: Boolean) {
+        if (visible && !inView.value) viewedSince = SystemClock.uptimeMillis()
         inView.value = visible
         reopenIfBack()
     }
@@ -639,6 +649,26 @@ class WorkspaceController(context: Context, private val scope: CoroutineScope, p
     fun homeOnTop(top: Boolean) {
         onTop.value = top
         reopenIfBack()
+        emptied?.cancel()
+        if (top && !canSwitch) emptied = scope.launch { forgetIfEmptied() }
+    }
+
+    fun homeTouched() {
+        touched = SystemClock.uptimeMillis()
+    }
+
+    /**
+     * Senza Shizuku nessuno dice a Cornice che una finestra è stata chiusa. Ma se la Home, già in vista, torna attiva
+     * da sola, senza che la si tocchi, davanti non è rimasto niente: i posti si liberano, e la prossima app non va
+     * nell'angolo come se le altre ci fossero ancora.
+     */
+    private suspend fun forgetIfEmptied() {
+        val now = SystemClock.uptimeMillis()
+        if (now - touched < OWN_TOUCH_MS || now - viewedSince < OWN_TOUCH_MS || !inView.value) return
+        delay(EMPTIED_MS)
+        if (canSwitch || parking.parked || launching?.isActive == true || allShown().isEmpty()) return
+        Log.i(Shell.TAG, "Nessuna finestra davanti: posti liberati")
+        workspaces = workspaces.clear(workspaces.current)
     }
 
     /** Senza poter spostare le finestre aperte: avvia le app [keys], e per ultima [chosen], nei posti [tiles]. */

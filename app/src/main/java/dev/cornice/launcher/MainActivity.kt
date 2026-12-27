@@ -13,6 +13,7 @@ import android.os.Parcel
 import android.provider.DocumentsContract
 import android.provider.Settings
 import android.util.SparseIntArray
+import android.view.MotionEvent
 import androidx.lifecycle.lifecycleScope
 import dev.cornice.launcher.config.ConfigFile
 import dev.cornice.launcher.config.Language
@@ -404,6 +405,11 @@ class MainActivity : ComponentActivity() {
         overlay.remove()
         handle.show(false)
         super.onDestroy()
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        model.homeTouched()
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {

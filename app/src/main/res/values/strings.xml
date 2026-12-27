@@ -200,7 +200,8 @@
     <string name="experimental">Experimental</string>
     <string name="tiling">Side-by-side apps</string>
     <string name="tiling_detail">Up to 3 apps next to each other, 4 with Shizuku</string>
-    <string name="tiling_hint">Touch and hold the dot in the side bar to remove an app. Some apps do not adapt well to small windows.</string>
+    <string name="tiling_hint">Some apps do not adapt well to small windows.</string>
+    <string name="dots_hint">The dots in the side bar are your workspaces: tap one to switch, touch and hold it to remove an app.</string>
     <string name="over_apps_why">Side-by-side apps are already on. With this permission the app list opens over your windows; without it, the home screen comes forward and can cover them.</string>
     <string name="denied_help">If Android says \"App was denied access\": open the app info, tap the three dots at the top right, then \"Allow restricted settings\". The dots appear only after that message. Then come back here and try again: you only do it once.</string>
     <string name="open_app_info">Open app info</string>
