@@ -8,6 +8,8 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 
 - Without Shizuku, switching workspace opened its apps again, even the ones you had closed. Now it only
   switches; tap the dot of the workspace you are in to bring its apps to the front.
+- With side-by-side apps on, but neither Shizuku nor "Separate workspaces", the settings and the wallpapers
+  opened behind the windows. They now open over them, if Cornice may display over other apps.
 
 ## 1.1.0
 

@@ -222,7 +222,7 @@ class MainActivity : ComponentActivity() {
             ),
             wallpapers = WallpaperActions(
                 toggle = {
-                    if (!model.wallpapers.open && !hideWindows(panel = false)) raise()
+                    if (!model.wallpapers.open) makeWay()
                     model.toggleWallpapers()
                 },
                 pickFolder = {
@@ -237,7 +237,7 @@ class MainActivity : ComponentActivity() {
             ),
             settings = SettingsActions(
                 toggle = {
-                    if (!model.settingsOpen && !hideWindows(panel = false)) raise()
+                    if (!model.settingsOpen) makeWay()
                     home.closePicker()
                     model.toggleSettings()
                 },
@@ -282,20 +282,22 @@ class MainActivity : ComponentActivity() {
             CorniceTheme { RailHandle(onOpen = { actions.showRail(true) }) }
         }
         overlay = OverlayWindow(this, onBack = ::closePanels) {
+            val rail = railState()
             CorniceTheme {
                 OverApps(
                     drawer = drawerState(),
-                    themedIcons = model.wallpapers.themedIcons,
+                    settings = settingsState(rail),
+                    wallpapers = model.wallpapers,
                     menu = dotMenu?.let { (index, anchor) ->
                         model.workspaceApps[index].takeIf { it.isNotEmpty() }?.let { DotMenu(index, it, anchor) }
                     },
                     railOut = railOut,
-                    rail = railState(),
+                    rail = rail,
                     homeTop = homeTop,
                     actions = actions,
                     onClosing = overlay::letThrough,
                     // Dopo, non dentro la composizione che si sta per togliere.
-                    onClosed = { window.decorView.post { if (!model.drawerOpen && dotMenu == null && !railOut) overlay.remove() } },
+                    onClosed = { window.decorView.post { if (!model.drawerOpen && !model.panelOpen && dotMenu == null && !railOut) overlay.remove() } },
                     onHidden = { neverSeen -> window.decorView.post { overlayHidden(neverSeen) } },
                 )
             }
@@ -316,9 +318,6 @@ class MainActivity : ComponentActivity() {
             val focus by FocusTimer.state.collectAsStateWithLifecycle()
             val timer by FocusSettingsStore.settings.collectAsStateWithLifecycle()
             val today by FocusTimer.todayMinutes.collectAsStateWithLifecycle()
-            val history by FocusTimer.history.collectAsStateWithLifecycle()
-            val homeKey by HomeKey.ready.collectAsStateWithLifecycle()
-            val shell by Shell.state.collectAsStateWithLifecycle()
             val dock = remember(model.apps, model.dockKeys) { model.dock }
             val seeds by WallpaperPalette.seeds.collectAsStateWithLifecycle()
             val widgetColors = remember(seeds) { seeds?.let(::systemColors) }
@@ -342,27 +341,14 @@ class MainActivity : ComponentActivity() {
                         battery = rail.battery,
                         dock = dock,
                         drawer = drawerState(),
-                        drawerOverApps = overlay.shown,
+                        overApps = overlay.shown,
                         focus = focus,
                         todayMinutes = today,
                         timer = timer,
                         isDefaultLauncher = isDefault,
                         wallpapers = model.wallpapers,
-                        settings = SettingsState(
-                            open = model.settingsOpen,
-                            options = rail.options,
-                            study = history,
-                            themedIcons = model.wallpapers.themedIcons,
-                            battery = rail.battery,
-                            sensorNote = remember(model.settingsOpen) { PresenceService.lastStop(this) },
-                            message = model.wallpapers.configMessage,
-                            canTile = canTile,
-                            overApps = overApps,
-                            homeKey = homeKey,
-                            shell = shell,
-                        ),
+                        settings = settingsState(rail),
                         railOut = railOut,
-                        railOverApps = overlay.shown,
                         onTop = onTop,
                         workspaces = rail.workspaces,
                         widgets = home.widgets,
@@ -382,6 +368,8 @@ class MainActivity : ComponentActivity() {
         showHandle()
         home.start()
         model.homeInView(true)
+        // Lasciate aperte per andare a dare un permesso o a scegliere un file.
+        if (model.panelOpen && windowsStay()) showOverlay()
         @Suppress("DEPRECATION") // Deprecato per chi lo manda, non per chi lo riceve.
         registerReceiver(leaving, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), RECEIVER_NOT_EXPORTED)
     }
@@ -396,7 +384,7 @@ class MainActivity : ComponentActivity() {
         model.homeInView(false)
         // La Home non si vede più: schermo spento, blocco o un'app a tutto schermo.
         if (overlay.shown) {
-            closePanels()
+            if (!model.panelOpen) closePanels()
             overlay.remove()
         }
         // Ogni volta che si lascia la Home: il file è sempre quello dell'ultima sistemazione.
@@ -427,6 +415,26 @@ class MainActivity : ComponentActivity() {
             null
         }
         return RailState(now, battery, options, workspaces)
+    }
+
+    @Composable
+    private fun settingsState(rail: RailState): SettingsState {
+        val history by FocusTimer.history.collectAsStateWithLifecycle()
+        val homeKey by HomeKey.ready.collectAsStateWithLifecycle()
+        val shell by Shell.state.collectAsStateWithLifecycle()
+        return SettingsState(
+            open = model.settingsOpen,
+            options = rail.options,
+            study = history,
+            themedIcons = model.wallpapers.themedIcons,
+            battery = rail.battery,
+            sensorNote = remember(model.settingsOpen) { PresenceService.lastStop(this) },
+            message = model.wallpapers.configMessage,
+            canTile = canTile,
+            overApps = overApps,
+            homeKey = homeKey,
+            shell = shell,
+        )
     }
 
     private val tiling get() = canTile && OptionsStore.options.value.tiling
@@ -501,6 +509,15 @@ class MainActivity : ComponentActivity() {
         return model.hideWindows(panel, then)
     }
 
+    /** Se le finestre del workspace non si possono togliere di mezzo: né Shizuku né il servizio di accessibilità. */
+    private fun windowsStay() = tiling && !Shell.active && !HomeKey.ready.value
+
+    /** Prima di aprire impostazioni o sfondi: si tolgono le finestre, o i pannelli si aprono sopra di loro. */
+    private fun makeWay() {
+        if (windowsStay() && showOverlay()) return closePanels()
+        if (!hideWindows(panel = false)) raise()
+    }
+
     private fun openPanel(intent: Intent) {
         val open = { startActivity(intent) }
         if (!hideWindows(panel = true, then = open)) open()
@@ -530,7 +547,7 @@ class MainActivity : ComponentActivity() {
     private fun overlayHidden(neverSeen: Boolean) {
         if (!overlay.shown) return
         overlay.remove()
-        if (neverSeen && (model.drawerOpen || railOut)) {
+        if (neverSeen && (model.drawerOpen || model.panelOpen || railOut)) {
             model.stopLaunching()
             FreeWindows.raiseHome(this)
         } else {

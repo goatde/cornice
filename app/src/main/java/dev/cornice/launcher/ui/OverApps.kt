@@ -20,6 +20,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -63,11 +64,12 @@ fun ReportMenuFocus() {
 /** Il menu di un pallino. [anchor] è il pallino in pixel dello schermo: sta nella finestra della Home. */
 class DotMenu(val index: Int, val apps: List<AppEntry>, val anchor: IntRect)
 
-/** Quello che Cornice mostra sopra le altre app: l'elenco oppure il menu di un pallino. */
+/** Quello che Cornice mostra sopra le altre app: l'elenco, il menu di un pallino, le impostazioni o gli sfondi. */
 @Composable
 fun OverApps(
     drawer: DrawerState,
-    themedIcons: Boolean,
+    settings: SettingsState,
+    wallpapers: WallpaperState,
     menu: DotMenu?,
     /** La barra nascosta, richiamata sopra le finestre. */
     railOut: Boolean,
@@ -83,7 +85,11 @@ fun OverApps(
 ) {
     val slide = remember { MutableTransitionState(false) }
     slide.targetState = drawer.open
-    val open = drawer.open || menu != null || railOut
+    val settingsSlide = remember { MutableTransitionState(false) }
+    settingsSlide.targetState = settings.open
+    val wallpaperSlide = remember { MutableTransitionState(false) }
+    wallpaperSlide.targetState = wallpapers.open
+    val open = drawer.open || menu != null || railOut || settings.open || wallpapers.open
     val style = rail.options.frame
     val systemBottom = systemBottom()
     // Parte da nascosta: appena aperta la finestra, la barra deve scorrere dentro e non comparire di colpo.
@@ -91,7 +97,9 @@ fun OverApps(
     LaunchedEffect(railOut) { out = railOut }
     val edges = rememberFrameEdges(style, railOut = out, shown = open, systemBottom = systemBottom)
     val railIn by remember(edges, style) { derivedStateOf { style == FrameStyle.Full || edges.insets.left <= EdgeWidth } }
-    val gone = !open && slide.isIdle && !slide.currentState && railIn
+    val gone = !open && railIn && listOf(slide, settingsSlide, wallpaperSlide).all { it.isIdle && !it.currentState }
+    // Le impostazioni pendono dall'alto: si chiudono in su, come nella Home. Il resto in giù.
+    val closesUp by rememberUpdatedState(settings.open)
     LaunchedEffect(open) { if (!open) onClosing() }
     LaunchedEffect(gone) { if (gone) onClosed() }
 
@@ -111,7 +119,7 @@ fun OverApps(
 
     CompositionLocalProvider(
         LocalContentColor provides MaterialTheme.colorScheme.onSurface,
-        LocalThemedIcons provides themedIcons,
+        LocalThemedIcons provides wallpapers.themedIcons,
         LocalMenuFocus provides { menuFocused = it },
     ) {
         var origin by remember { mutableStateOf<IntOffset?>(null) }
@@ -124,22 +132,27 @@ fun OverApps(
                     var moved = 0f
                     detectVerticalDragGestures(onDragStart = { moved = 0f }) { _, dy ->
                         val before = moved
-                        moved += dy
+                        moved += if (closesUp) -dy else dy
                         if (before <= SwipeDistance.toPx() && moved > SwipeDistance.toPx()) actions.closePanels()
                     }
                 }
                 .pointerInput(Unit) { detectTapGestures { actions.closePanels() } },
         ) {
             val roomy = maxWidth > 900.dp
+            val above = with(LocalDensity.current) { (homeTop - (origin?.y ?: 0)).coerceAtLeast(0).toDp() }
+            val panelHeight = (maxHeight - above - EdgeWidth - maxOf(EdgeWidth, systemBottom)) * 0.94f
             // Con la barra ferma la cornice è quella della Home, che si vede dietro: qui coprirebbe i suoi tasti.
             if (style != FrameStyle.Full && (railOut || !railIn)) {
-                val above = homeTop - (origin?.y ?: 0)
-                Box(Modifier.fillMaxSize().padding(top = with(LocalDensity.current) { above.coerceAtLeast(0).toDp() })) {
+                Box(Modifier.fillMaxSize().padding(top = above)) {
                     FrameWithRail(edges, rail, actions, systemBottom)
                 }
             }
             Box(Modifier.fillMaxSize().insideFrame(edges).clipToBounds()) {
                 SlidingDrawer(slide, drawer, actions, roomy, systemBottom)
+            }
+            Box(Modifier.fillMaxSize().padding(top = above).insideFrame(edges).clipToBounds()) {
+                SlidingWallpapers(wallpaperSlide, wallpapers, actions.wallpapers)
+                SlidingSettings(settingsSlide, settings, rail.now, actions.settings, panelHeight)
             }
             val corner = origin
             if (menu != null && corner != null) {

@@ -73,8 +73,8 @@ data class HomeState(
     val battery: Battery?,
     val dock: List<AppEntry>,
     val drawer: DrawerState,
-    /** L'elenco è in una finestra sopra le app: qui non si disegna. */
-    val drawerOverApps: Boolean,
+    /** C'è la finestra sopra le app: elenco, impostazioni e sfondi si disegnano lì, e qui no. */
+    val overApps: Boolean,
     val focus: FocusState,
     val todayMinutes: Int,
     val timer: FocusSettings,
@@ -83,7 +83,6 @@ data class HomeState(
     val settings: SettingsState,
     /** La barra nascosta è stata richiamata: qui, oppure in una finestra sopra le app. */
     val railOut: Boolean,
-    val railOverApps: Boolean,
     /** Falso quando la finestra attiva è di un'altra app. */
     val onTop: Boolean,
     /** Null se le finestre affiancate sono spente. */
@@ -132,7 +131,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
     val clear = !state.drawer.open && !state.wallpapers.open && !state.widgetPickerOpen && !state.settings.open
     val edges = rememberFrameEdges(
         style,
-        railOut = state.railOut && !state.railOverApps,
+        railOut = state.railOut && !state.overApps,
         shown = !clear || state.railOut,
         systemBottom = systemBottom,
     )
@@ -311,41 +310,15 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                         )
                     }
 
-                    AnimatedVisibility(
-                        visible = state.wallpapers.open,
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                        enter = slideInVertically { it },
-                        exit = slideOutVertically { it },
-                    ) {
-                        WallpaperPicker(
-                            state.wallpapers,
-                            actions.wallpapers,
-                            modifier = Modifier
-                                .widthIn(max = 1000.dp)
-                                .fillMaxWidth()
-                                .pointerInput(Unit) { detectTapGestures { } },
-                        )
-                    }
+                    if (!state.overApps) {
+                        val wallpapers = remember { MutableTransitionState(false) }
+                        wallpapers.targetState = state.wallpapers.open
+                        SlidingWallpapers(wallpapers, state.wallpapers, actions.wallpapers)
 
-                    AnimatedVisibility(
-                        visible = state.settings.open,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                        enter = slideInVertically { -it },
-                        exit = slideOutVertically { -it },
-                    ) {
-                        SettingsPanel(
-                            state.settings,
-                            state.now.toLocalTime().toLocalDate(),
-                            actions.settings,
-                            modifier = Modifier
-                                .widthIn(max = 1060.dp)
-                                .fillMaxWidth()
-                                .heightIn(max = panelHeight)
-                                .pointerInput(Unit) { detectTapGestures { } },
-                        )
-                    }
+                        val settings = remember { MutableTransitionState(false) }
+                        settings.targetState = state.settings.open
+                        SlidingSettings(settings, state.settings, state.now, actions.settings, panelHeight)
 
-                    if (!state.drawerOverApps) {
                         val slide = remember { MutableTransitionState(false) }
                         slide.targetState = state.drawer.open
                         SlidingDrawer(slide, state.drawer, actions, roomy, systemBottom)
@@ -362,6 +335,51 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
  */
 @Composable
 fun systemBottom(): Dp = WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding()
+
+/** Gli sfondi che salgono dal bordo in basso, uguali nella Home e sopra le app. */
+@Composable
+fun BoxScope.SlidingWallpapers(slide: MutableTransitionState<Boolean>, state: WallpaperState, actions: WallpaperActions) {
+    AnimatedVisibility(
+        visibleState = slide,
+        modifier = Modifier.align(Alignment.BottomCenter),
+        enter = slideInVertically { it },
+        exit = slideOutVertically { it },
+    ) {
+        WallpaperPicker(
+            state,
+            actions,
+            modifier = Modifier.widthIn(max = 1000.dp).fillMaxWidth().pointerInput(Unit) { detectTapGestures { } },
+        )
+    }
+}
+
+/** Le impostazioni che scendono dal bordo in alto, uguali nella Home e sopra le app. */
+@Composable
+fun BoxScope.SlidingSettings(
+    slide: MutableTransitionState<Boolean>,
+    state: SettingsState,
+    now: Long,
+    actions: SettingsActions,
+    maxHeight: Dp,
+) {
+    AnimatedVisibility(
+        visibleState = slide,
+        modifier = Modifier.align(Alignment.TopCenter),
+        enter = slideInVertically { -it },
+        exit = slideOutVertically { -it },
+    ) {
+        SettingsPanel(
+            state,
+            now.toLocalTime().toLocalDate(),
+            actions,
+            modifier = Modifier
+                .widthIn(max = 1060.dp)
+                .fillMaxWidth()
+                .heightIn(max = maxHeight)
+                .pointerInput(Unit) { detectTapGestures { } },
+        )
+    }
+}
 
 /**
  * L'elenco che sale dal bordo in basso, uguale nella Home e sopra le app. Con la tastiera aperta sale sopra di
