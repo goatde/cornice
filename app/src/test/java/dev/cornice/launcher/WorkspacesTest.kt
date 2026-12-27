@@ -29,6 +29,12 @@ class WorkspacesTest {
         assertEquals(0, all.current)
     }
 
+    @Test fun `senza modo di cambiare resta solo quello in vista, al primo posto`() {
+        val all = of("a").go(1).open("b").open("c").single()
+        assertEquals(listOf(listOf("b", "c"), emptyList(), emptyList()), all.apps)
+        assertEquals(0, all.current)
+    }
+
     @Test fun `con i posti fissi la quarta prende il posto della terza`() {
         assertEquals(listOf("a", "b", "z", null), of("a", "b", "c").open("z", FIXED_TILES).shown)
     }

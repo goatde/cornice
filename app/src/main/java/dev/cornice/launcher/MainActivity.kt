@@ -418,7 +418,9 @@ class MainActivity : ComponentActivity() {
         val battery by rememberBattery()
         val options by OptionsStore.options.collectAsStateWithLifecycle()
         val workspaces = if (canTile && options.tiling) {
-            remember(model.apps, model.workspaces) { WorkspaceState(model.workspaces.current, model.workspaceApps) }
+            remember(model.apps, model.workspaces, model.canSwitch) {
+                WorkspaceState(model.workspaces.current, model.workspaceApps, model.canSwitch)
+            }
         } else {
             null
         }

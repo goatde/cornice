@@ -39,10 +39,10 @@ on the Android 16 and 17 emulators.
 
 ![Three apps side by side inside the frame](docs/tiling.jpg)
 
-- **Apps side by side**: up to three inside the frame, in each of three workspaces.
+- **Apps side by side**: up to three inside the frame.
 - **Gaps**: the same space around the windows and between them, as in a tiling window manager.
-- **Optional [Shizuku](https://github.com/RikkaApps/Shizuku) support**: up to four apps, and tiles that
-  rearrange by themselves when one opens or closes.
+- **Optional [Shizuku](https://github.com/RikkaApps/Shizuku) support**: up to four apps, three workspaces,
+  and tiles that rearrange by themselves when one opens or closes.
 
 ![Opening three apps: the windows make room for each other](docs/tiling.gif)
 

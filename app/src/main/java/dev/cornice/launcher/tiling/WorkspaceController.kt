@@ -19,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
@@ -47,6 +48,9 @@ private const val SETTLE_STEADY = 3
 /** Quante volte, al massimo, si rimette a posto la stessa finestra dopo un avvio, e a che distanza. */
 private const val SETTLE_TRIES = 4
 private const val RETRY_MS = 1_000L
+
+/** Dopo quanto, senza più Shizuku né accessibilità, resta un workspace solo. */
+private const val SWITCH_LOST_MS = 2_000L
 
 /** Quello che i workspace chiedono alla Home. */
 interface WorkspaceHost {
@@ -89,8 +93,25 @@ class WorkspaceController(context: Context, private val scope: CoroutineScope, p
     var workspaces by mutableStateOf(Workspaces())
         private set
 
+    /**
+     * Se si può passare da un workspace all'altro: servono Shizuku o il servizio di accessibilità. Senza, le finestre
+     * di quello che si lascia resterebbero davanti.
+     */
+    var canSwitch by mutableStateOf(false)
+        private set
+
     init {
         if (canTile) placer.start()
+        scope.launch {
+            combine(Shell.state, HomeKey.ready, OptionsStore.options) { _, ready, _ -> Shell.active || ready }.collectLatest {
+                // Android a volte ferma il servizio per un attimo: gli altri workspace non si perdono per questo.
+                if (!it) delay(SWITCH_LOST_MS)
+                canSwitch = it
+                if (it) return@collectLatest
+                workspaces = workspaces.single()
+                bound = bound.filterKeys { key -> key in allShown() }
+            }
+        }
         scope.launch { watchWindows() }
         PanelActivity.shown.onEach(::panelShown).launchIn(scope)
     }

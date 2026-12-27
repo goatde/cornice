@@ -44,6 +44,8 @@ data class Workspaces(val current: Int = 0, val slots: List<List<String?>> = Lis
     /** Libera tutti i posti di un workspace. */
     fun clear(index: Int) = copy(slots = slots.mapIndexed { i, apps -> if (i == index) Empty else apps })
     fun go(index: Int) = copy(current = index.coerceIn(0, WORKSPACES - 1))
+    /** Resta solo quello in vista, al primo posto: senza modo di cambiare, gli altri non si raggiungerebbero più. */
+    fun single() = Workspaces(slots = List(WORKSPACES) { if (it == 0) shown else Empty })
     /** Toglie le app che non sono più installate. */
     fun only(installed: Set<String>) = keep(installed::contains)
 

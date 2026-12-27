@@ -35,7 +35,8 @@ import androidx.compose.ui.unit.round
 import dev.cornice.launcher.R
 import dev.cornice.launcher.apps.AppEntry
 
-class WorkspaceState(val current: Int, val apps: List<List<AppEntry>>)
+/** [canSwitch]: se no c'è un workspace solo, e il suo pallino serve per togliere le app. */
+class WorkspaceState(val current: Int, val apps: List<List<AppEntry>>, val canSwitch: Boolean)
 
 class WorkspaceActions(
     val go: (Int) -> Unit,
@@ -46,9 +47,13 @@ class WorkspaceActions(
     val clear: (Int) -> Unit,
 )
 
-/** Un pallino per workspace: quello attivo si allunga, quelli vuoti sono più spenti. */
+/**
+ * Un pallino per workspace: quello attivo si allunga, quelli vuoti sono più spenti. Se non si può cambiare ce n'è
+ * uno solo, quando ha delle app, e toccarlo apre il suo menu.
+ */
 @Composable
 fun WorkspaceDots(state: WorkspaceState, actions: WorkspaceActions, modifier: Modifier = Modifier) {
+    if (!state.canSwitch && state.apps[state.current].isEmpty()) return
     val colors = MaterialTheme.colorScheme
     Column(
         modifier.background(colors.surfaceContainerHighest, CircleShape).padding(vertical = 4.dp),
@@ -56,6 +61,7 @@ fun WorkspaceDots(state: WorkspaceState, actions: WorkspaceActions, modifier: Mo
     ) {
         state.apps.forEachIndexed { index, apps ->
             val active = index == state.current
+            if (!active && !state.canSwitch) return@forEachIndexed
             val name = stringResource(R.string.workspace, index + 1)
             val height by animateDpAsState(if (active) 30.dp else 10.dp, label = "dot")
             val color by animateColorAsState(
@@ -68,6 +74,7 @@ fun WorkspaceDots(state: WorkspaceState, actions: WorkspaceActions, modifier: Mo
             )
             var menu by remember { mutableStateOf(false) }
             var onScreen by remember { mutableStateOf(IntRect.Zero) }
+            val openMenu = { if (apps.isNotEmpty()) menu = !actions.menu(index, onScreen) }
             Box(
                 Modifier
                     .size(width = 40.dp, height = height + 26.dp)
@@ -79,10 +86,8 @@ fun WorkspaceDots(state: WorkspaceState, actions: WorkspaceActions, modifier: Mo
                     .combinedClickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onLongClick = {
-                            if (apps.isNotEmpty()) menu = !actions.menu(index, onScreen)
-                        },
-                        onClick = { actions.go(index) },
+                        onLongClick = openMenu,
+                        onClick = { if (state.canSwitch) actions.go(index) else openMenu() },
                     ),
                 contentAlignment = Alignment.Center,
             ) {

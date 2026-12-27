@@ -196,16 +196,16 @@
     <!-- Settings: experimental -->
     <string name="experimental">Sperimentale</string>
     <string name="tiling">App affiancate</string>
-    <string name="tiling_detail">Fino a 3 app per workspace, 4 con Shizuku, con i pallini nella barra</string>
-    <string name="tiling_hint">Tieni premuto un pallino per togliere un\'app. Alcune app si adattano male alle finestre piccole.</string>
+    <string name="tiling_detail">Fino a 3 app una accanto all\'altra, 4 con Shizuku</string>
+    <string name="tiling_hint">Tieni premuto il pallino nella barra per togliere un\'app. Alcune app si adattano male alle finestre piccole.</string>
     <string name="over_apps_why">Le app affiancate sono già attive. Con questo permesso l\'elenco si apre sopra le finestre; senza, torna davanti la Home e può coprirle.</string>
     <string name="denied_help">Se Android dice che l\'accesso è stato negato: apri le informazioni sull\'app, tocca i tre puntini in alto a destra, poi \"Consenti impostazioni con limitazioni\". I puntini compaiono solo dopo quel messaggio. Poi torna qui e riprova: si fa una volta sola.</string>
     <string name="open_app_info">Apri informazioni app</string>
     <string name="shizuku_windows">Finestre con Shizuku</string>
-    <string name="shizuku_windows_detail">Riquadri che seguono il numero di app. Cambiando workspace le app di quello che lasci si chiudono, e tornando si riaprono</string>
+    <string name="shizuku_windows_detail">Riquadri che seguono il numero di app, e tre workspace. Le app degli altri restano nascoste finché non torni</string>
     <string name="separate_workspaces">Workspace separati</string>
-    <string name="separate_workspaces_detail">Senza Shizuku: cambiando workspace, le finestre degli altri si riducono. Tocca di nuovo il pallino per riavere le sue app</string>
-    <string name="accessibility_not_needed">Con Shizuku attivo le app degli altri workspace si chiudono: l\'accessibilità non serve.</string>
+    <string name="separate_workspaces_detail">Tre workspace senza Shizuku: quando cambi, le finestre degli altri si riducono. Tocca di nuovo il pallino per riavere le sue app</string>
+    <string name="accessibility_not_needed">Con Shizuku attivo l\'accessibilità non serve.</string>
     <string name="accessibility_off">Non ancora attivo: in Accessibilità accendi Cornice. Serve solo a premere il tasto Home.</string>
     <string name="open_accessibility">Apri Accessibilità</string>
     <string name="shizuku_missing">Shizuku non è installato: le finestre restano nei posti fissi.</string>

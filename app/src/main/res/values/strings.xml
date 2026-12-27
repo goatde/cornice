@@ -199,16 +199,16 @@
     <!-- Settings: experimental -->
     <string name="experimental">Experimental</string>
     <string name="tiling">Side-by-side apps</string>
-    <string name="tiling_detail">Up to 3 apps per workspace, 4 with Shizuku, with the dots in the rail</string>
-    <string name="tiling_hint">Touch and hold a dot to remove an app. Some apps do not adapt well to small windows.</string>
+    <string name="tiling_detail">Up to 3 apps next to each other, 4 with Shizuku</string>
+    <string name="tiling_hint">Touch and hold the dot in the side bar to remove an app. Some apps do not adapt well to small windows.</string>
     <string name="over_apps_why">Side-by-side apps are already on. With this permission the app list opens over your windows; without it, the home screen comes forward and can cover them.</string>
     <string name="denied_help">If Android says \"App was denied access\": open the app info, tap the three dots at the top right, then \"Allow restricted settings\". The dots appear only after that message. Then come back here and try again: you only do it once.</string>
     <string name="open_app_info">Open app info</string>
     <string name="shizuku_windows">Windows with Shizuku</string>
-    <string name="shizuku_windows_detail">Tiles that follow the number of apps. When you switch workspace, the apps of the one you leave close, and open again when you go back</string>
+    <string name="shizuku_windows_detail">Tiles that follow the number of apps, and three workspaces. The apps of the others are hidden until you go back</string>
     <string name="separate_workspaces">Separate workspaces</string>
-    <string name="separate_workspaces_detail">Without Shizuku: when you switch workspace, the windows of the others are minimized. Tap its dot again to bring its apps back</string>
-    <string name="accessibility_not_needed">With Shizuku active, the apps of the other workspaces close: accessibility is not needed.</string>
+    <string name="separate_workspaces_detail">Three workspaces without Shizuku: when you switch, the windows of the others are minimized. Tap its dot again to bring its apps back</string>
+    <string name="accessibility_not_needed">With Shizuku active, accessibility is not needed.</string>
     <string name="accessibility_off">Not active yet: turn on Cornice in Accessibility. It is only used to press the Home button.</string>
     <string name="open_accessibility">Open Accessibility</string>
     <string name="shizuku_missing">Shizuku is not installed: windows stay in the fixed places.</string>

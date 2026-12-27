@@ -53,6 +53,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application), W
 
     val wallpapers: WallpaperState get() = wallpaper.state
     val workspaces: Workspaces get() = tiling.workspaces
+    val canSwitch: Boolean get() = tiling.canSwitch
     override val panelOpen: Boolean get() = settingsOpen || wallpapers.open || choosingWidget
 
     val dock: List<AppEntry>

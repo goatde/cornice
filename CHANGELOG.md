@@ -6,6 +6,8 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 
 ### Changed
 
+- Switching workspace now needs Shizuku or "Separate workspaces". Without them the windows could not be put
+  away, so there is one workspace, and tapping its dot lets you remove apps from it.
 - On a new installation the study column is hidden. Turn it on in the settings, under Appearance. If you are
   updating, it stays as you had it.
 
