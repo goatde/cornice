@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
@@ -146,7 +147,8 @@ fun OverApps(
             val panelHeight = (maxHeight - above - EdgeWidth - maxOf(EdgeWidth, systemBottom)) * 0.94f
             // Con la barra ferma la cornice è quella della Home, che si vede dietro: qui coprirebbe i suoi tasti.
             if (style != FrameStyle.Full && (railOut || !railIn)) {
-                Box(Modifier.fillMaxSize().padding(top = above)) {
+                // Con una tastiera i tasti andrebbero alla barra invece che alla ricerca, e lo spazio la premerebbe.
+                Box(Modifier.fillMaxSize().padding(top = above).focusProperties { canFocus = !drawer.open }) {
                     FrameWithRail(edges, rail, actions, systemBottom)
                 }
             }

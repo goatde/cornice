@@ -13,6 +13,7 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 
 ### Fixed
 
+- With the side bar hidden and a keyboard connected, typing a space closed the app list instead of searching.
 - Without Shizuku, after closing every window, the next app opened in a corner as if the others were still
   there. It now starts from the first place again.
 - Without Shizuku, switching workspace opened its apps again, even the ones you had closed. With "Separate
