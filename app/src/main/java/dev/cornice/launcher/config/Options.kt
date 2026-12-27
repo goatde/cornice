@@ -19,7 +19,7 @@ enum class FrameStyle {
 
 /** Le scelte del pannello impostazioni. */
 data class Options(
-    val showStudy: Boolean = true,
+    val showStudy: Boolean = false,
     /** Gli sfondi scelti in Cornice vanno anche sulla schermata di blocco. */
     val lockWallpaper: Boolean = true,
     val presence: Boolean = true,
@@ -80,9 +80,14 @@ object OptionsStore {
     private fun prefs(context: Context) = context.getSharedPreferences("options", Context.MODE_PRIVATE)
 
     fun restore(context: Context) {
-        prefs(context).getString("values", null)?.let {
-            _options.value = runCatching { Options.fromJson(JSONObject(it)) }.getOrDefault(Options())
+        val saved = prefs(context).getString("values", null)
+        if (saved != null) {
+            _options.value = runCatching { Options.fromJson(JSONObject(saved)) }.getOrDefault(Options())
+            return
         }
+        // Fino alla 1.1.0 la colonna dello studio c'era da subito: a chi aggiorna senza aver mai scelto resta.
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        save(context, Options(showStudy = info.firstInstallTime != info.lastUpdateTime))
     }
 
     fun save(context: Context, options: Options) {

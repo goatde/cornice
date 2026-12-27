@@ -4,10 +4,15 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 
 ## Unreleased
 
+### Changed
+
+- On a new installation the study column is hidden. Turn it on in the settings, under Appearance. If you are
+  updating, it stays as you had it.
+
 ### Fixed
 
-- Without Shizuku, switching workspace opened its apps again, even the ones you had closed. Now it only
-  switches; tap the dot of the workspace you are in to bring its apps to the front.
+- Without Shizuku, switching workspace opened its apps again, even the ones you had closed. With "Separate
+  workspaces" it now only switches; tap the dot again to bring its apps back.
 - With side-by-side apps on, but neither Shizuku nor "Separate workspaces", the settings, the wallpapers and
   the widget list opened behind the windows. They now open over them, if Cornice may display over other apps.
   The same goes for the always-on panel without Shizuku.
