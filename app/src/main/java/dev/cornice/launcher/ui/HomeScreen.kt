@@ -100,6 +100,9 @@ class HomeActions(
     val workspaces: WorkspaceActions,
 )
 
+/** Quanto deve scorrere il dito, dopo il primo movimento, perché sia un gesto. */
+internal val SwipeDistance = 12.dp
+
 @Composable
 fun HomeScreen(state: HomeState, actions: HomeActions) {
     val systemBottom = systemBottom()
@@ -146,12 +149,15 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                         var start = Offset.Zero
                         // Un gesto fa una cosa sola: chiudere un pannello non apre subito il prossimo.
                         var done = false
-                        detectVerticalDragGestures(onDragStart = { start = it; done = false }) { _, dy ->
-                            if (done || onWidget(start) || abs(dy) <= 12f) return@detectVerticalDragGestures
+                        // Conta la strada fatta in tutto: tra un evento e l'altro, con il dito lento o a 120 Hz, è poca.
+                        var moved = 0f
+                        detectVerticalDragGestures(onDragStart = { start = it; done = false; moved = 0f }) { _, dy ->
+                            moved += dy
+                            if (done || onWidget(start) || abs(moved) <= SwipeDistance.toPx()) return@detectVerticalDragGestures
                             done = true
                             when {
-                                currentSettings -> if (dy < 0) actions.closePanels()
-                                dy < 0 -> actions.openDrawer()
+                                currentSettings -> if (moved < 0) actions.closePanels()
+                                moved < 0 -> actions.openDrawer()
                                 currentClear -> actions.settings.toggle()
                                 else -> actions.closePanels()
                             }

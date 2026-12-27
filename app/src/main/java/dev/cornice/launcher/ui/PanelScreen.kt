@@ -222,8 +222,10 @@ fun PanelScreen(
                 .pointerInput(pages) {
                     if (pages > 1) return@pointerInput
                     var done = false
-                    detectVerticalDragGestures(onDragStart = { done = false }) { _, dy ->
-                        if (!done && dy < -12f) {
+                    var moved = 0f
+                    detectVerticalDragGestures(onDragStart = { done = false; moved = 0f }) { _, dy ->
+                        moved += dy
+                        if (!done && moved < -SwipeDistance.toPx()) {
                             done = true
                             openAfterUnlock = true
                             widgets.unlock()
