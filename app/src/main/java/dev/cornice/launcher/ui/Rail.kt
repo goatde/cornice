@@ -43,21 +43,22 @@ fun TemporalAccessor.show(pattern: String, locale: Locale): String =
 fun TemporalAccessor.showDate(fields: String, locale: Locale): String =
     show(DateFormat.getBestDateTimePattern(locale, fields), locale)
 
+/** Quello che si legge nella barra. */
+class RailState(
+    val now: Long,
+    val battery: Battery?,
+    val options: Options,
+    /** Null se le finestre affiancate sono spente. */
+    val workspaces: WorkspaceState?,
+)
+
 /** La barra dentro il lato sinistro della cornice. */
 @Composable
-fun Rail(
-    now: Long,
-    battery: Battery?,
-    options: Options,
-    onApps: () -> Unit,
-    onWallpapers: () -> Unit,
-    onPanel: () -> Unit,
-    onSettings: () -> Unit,
-    workspaces: WorkspaceState?,
-    onWorkspace: WorkspaceActions,
-    modifier: Modifier = Modifier,
-) {
-    val time = now.toLocalTime()
+fun Rail(state: RailState, actions: HomeActions, modifier: Modifier = Modifier) {
+    val battery = state.battery
+    val options = state.options
+    val workspaces = state.workspaces
+    val time = state.now.toLocalTime()
     val locale = textLocale()
     // Tre posti indipendenti: l'ora sta a metà dello sfondo, quanti che siano i tasti in fondo.
     Box(modifier.width(RailWidth).fillMaxHeight().padding(top = EdgeWidth)) {
@@ -65,10 +66,10 @@ fun Rail(
             Modifier.align(Alignment.TopCenter).padding(top = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            FilledIconButton(onClick = onApps, modifier = Modifier.size(48.dp)) {
+            FilledIconButton(onClick = actions.toggleDrawer, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_apps), contentDescription = stringResource(R.string.all_apps))
             }
-            if (workspaces != null) WorkspaceDots(workspaces, onWorkspace, Modifier.padding(top = 16.dp))
+            if (workspaces != null) WorkspaceDots(workspaces, actions.workspaces, Modifier.padding(top = 16.dp))
         }
 
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -106,9 +107,9 @@ fun Rail(
                 BatteryLabel(battery)
                 Spacer(Modifier.height(8.dp))
             }
-            if (options.railWallpapers) RailButton(R.drawable.ic_palette, R.string.wallpapers_and_colors, onWallpapers)
-            if (options.railSettings) RailButton(R.drawable.ic_settings, R.string.cornice_settings, onSettings)
-            if (options.railPanel) RailButton(R.drawable.ic_panel, R.string.open_panel, onPanel)
+            if (options.railWallpapers) RailButton(R.drawable.ic_palette, R.string.wallpapers_and_colors, actions.wallpapers.toggle)
+            if (options.railSettings) RailButton(R.drawable.ic_settings, R.string.cornice_settings, actions.settings.toggle)
+            if (options.railPanel) RailButton(R.drawable.ic_panel, R.string.open_panel, actions.openPanel)
         }
     }
 }

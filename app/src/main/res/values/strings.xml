@@ -182,6 +182,12 @@
     <string name="lock_wallpaper_detail">From the next wallpaper you choose</string>
     <string name="show_study">Study on the home screen</string>
     <string name="show_study_detail">The column on the right</string>
+    <string name="frame">Side bar and frame</string>
+    <string name="frame_full">Always visible</string>
+    <string name="frame_no_rail">Hide the bar</string>
+    <string name="frame_hint">Swipe right on an empty part of the home screen to bring the side bar back.</string>
+    <string name="frame_hint_tiling">With apps side by side, tap the small handle on the left edge. This needs the permission to open over other apps: without it the bar stays while windows are open.</string>
+    <string name="show_rail">Show the side bar</string>
     <string name="rail">Buttons in the side bar</string>
     <string name="rail_wallpapers">Wallpapers and colors</string>
     <string name="rail_settings">Cornice settings</string>

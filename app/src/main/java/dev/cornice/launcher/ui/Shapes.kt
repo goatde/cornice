@@ -34,7 +34,8 @@ data class FrameInsets(
 }
 
 /** La cornice attorno al wallpaper: piena ai bordi, con un foro ad angoli arrotondati. */
-fun Modifier.wallpaperFrame(color: Color, insets: FrameInsets): Modifier = drawWithCache {
+fun Modifier.wallpaperFrame(color: Color, edges: FrameEdges): Modifier = drawWithCache {
+    val insets = edges.insets
     val hole = Rect(
         left = insets.left.toPx(),
         top = insets.top.toPx(),
@@ -44,7 +45,7 @@ fun Modifier.wallpaperFrame(color: Color, insets: FrameInsets): Modifier = drawW
     val path = Path().apply {
         fillType = PathFillType.EvenOdd
         addRect(Rect(0f, 0f, size.width, size.height))
-        addRoundRect(RoundRect(hole, CornerRadius(CornerSize.toPx())))
+        addRoundRect(RoundRect(hole, CornerRadius(edges.corner.toPx())))
     }
     onDrawBehind { drawPath(path, color) }
 }

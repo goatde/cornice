@@ -7,6 +7,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 
+/** Quanto resta in vista attorno allo sfondo. Quello che è nascosto torna con un gesto. */
+enum class FrameStyle {
+    /** Cornice e barra, sempre. */
+    Full,
+    /** Solo la cornice, sottile su tutti i lati. */
+    NoRail,
+}
+
 /** Le scelte del pannello impostazioni. */
 data class Options(
     val showStudy: Boolean = true,
@@ -25,6 +33,7 @@ data class Options(
     val railWallpapers: Boolean = true,
     val railSettings: Boolean = true,
     val railPanel: Boolean = true,
+    val frame: FrameStyle = FrameStyle.Full,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("showStudy", showStudy)
@@ -37,6 +46,7 @@ data class Options(
         .put("railWallpapers", railWallpapers)
         .put("railSettings", railSettings)
         .put("railPanel", railPanel)
+        .put("frame", frame.name)
 
     companion object {
         val BATTERY_CHOICES = listOf(0, 30, 120)
@@ -54,6 +64,7 @@ data class Options(
                 json.optBoolean("railWallpapers", base.railWallpapers),
                 json.optBoolean("railSettings", base.railSettings),
                 json.optBoolean("railPanel", base.railPanel),
+                FrameStyle.entries.find { it.name == json.optString("frame") } ?: base.frame,
             )
         }
     }

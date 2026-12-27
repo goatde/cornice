@@ -37,6 +37,8 @@ This part is experimental and off by default. It needs a tablet with freeform wi
 
 ![The Experimental section in Cornice's settings](setup/experimental.jpg)
 
+If you hid the side bar, tap the small handle on the left edge to bring it back over your windows.
+
 The dots under the button are your three workspaces: tap one to switch to it. Touch and hold it to remove
 an app.
 

@@ -12,6 +12,8 @@ import android.provider.Settings
 import android.view.WindowInsets
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import dev.cornice.launcher.config.FrameStyle
+import dev.cornice.launcher.config.OptionsStore
 import dev.cornice.launcher.ui.EdgeWidth
 import dev.cornice.launcher.ui.RailWidth
 
@@ -37,7 +39,8 @@ object FreeWindows {
         context.contentResolver.registerContentObserver(Settings.Global.getUriFor(CAPTION_TYPE), false, observer)
 
     /**
-     * L'area dei riquadri dentro la cornice: la barra a sinistra resta scoperta, con i pallini da toccare. Le finestre
+     * L'area dei riquadri dentro la cornice: la barra a sinistra resta scoperta, con i pallini da toccare. Se è nascosta
+     * il suo posto va alle finestre, ma solo se può tornare sopra di loro: serve il permesso. Le finestre
      * non salgono sopra la barra di stato: lo spazio che resta lì si lascia uguale su tutti i lati e tra le finestre.
      */
     fun frame(activity: Activity): Frame {
@@ -46,13 +49,14 @@ object FreeWindows {
         val bars = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.tappableElement())
         val status = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars())
         val bounds = metrics.bounds
+        val rail = OptionsStore.options.value.frame == FrameStyle.Full || !OverlayWindow.allowed(activity)
         return with(Density(activity)) {
             val edge = EdgeWidth.roundToPx()
             val margin = maxOf(status.top - edge, Margin.roundToPx())
             val border = Border.roundToPx()
             val handle = Handle.roundToPx()
             val area = Tile(
-                left = bounds.left + RailWidth.roundToPx() + margin + border,
+                left = bounds.left + (if (rail) RailWidth.roundToPx() else edge) + margin + border,
                 top = bounds.top + edge + margin + handle,
                 right = bounds.right - edge - margin - border,
                 bottom = bounds.bottom - maxOf(edge, bars.bottom) - margin - border,

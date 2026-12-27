@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.cornice.launcher.R
 import dev.cornice.launcher.config.Language
+import dev.cornice.launcher.config.FrameStyle
 import dev.cornice.launcher.config.Options
 import dev.cornice.launcher.focus.StudyLog
 import dev.cornice.launcher.tiling.ShellState
@@ -201,7 +203,30 @@ private fun LookCard(state: SettingsState, actions: SettingsActions) = Section(s
 
 /** I tasti in fondo alla barra a sinistra: chi non li usa li toglie. */
 @Composable
-private fun RailCard(options: Options, actions: SettingsActions) = Section(stringResource(R.string.rail)) {
+private fun RailCard(options: Options, actions: SettingsActions) = Section(stringResource(R.string.frame)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FrameStyle.entries.forEach { style ->
+            FilterChip(
+                selected = options.frame == style,
+                onClick = { actions.change(options.copy(frame = style)) },
+                label = {
+                    Text(
+                        stringResource(
+                            when (style) {
+                                FrameStyle.Full -> R.string.frame_full
+                                FrameStyle.NoRail -> R.string.frame_no_rail
+                            },
+                        ),
+                    )
+                },
+            )
+        }
+    }
+    if (options.frame != FrameStyle.Full) {
+        Muted(stringResource(R.string.frame_hint))
+        if (options.tiling) Muted(stringResource(R.string.frame_hint_tiling))
+    }
+    Text(stringResource(R.string.rail), style = MaterialTheme.typography.bodyLarge)
     Toggle(stringResource(R.string.rail_wallpapers), null, options.railWallpapers) {
         actions.change(options.copy(railWallpapers = it))
     }

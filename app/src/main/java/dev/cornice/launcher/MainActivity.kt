@@ -24,6 +24,7 @@ import dev.cornice.launcher.widgets.HOME_HOST
 import dev.cornice.launcher.widgets.PANEL_HOST
 import dev.cornice.launcher.widgets.WidgetController
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -36,6 +37,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +65,7 @@ import dev.cornice.launcher.ui.HomeActions
 import dev.cornice.launcher.ui.HomeScreen
 import dev.cornice.launcher.ui.HomeState
 import dev.cornice.launcher.ui.OverApps
+import dev.cornice.launcher.ui.RailState
 import dev.cornice.launcher.ui.WallpaperActions
 import dev.cornice.launcher.ui.WorkspaceActions
 import dev.cornice.launcher.ui.WorkspaceState
@@ -70,6 +74,9 @@ import dev.cornice.launcher.ui.rememberBattery
 import dev.cornice.launcher.ui.rememberNow
 import dev.cornice.launcher.wallpaper.WallpaperPalette
 
+
+/** Dopo quanto la barra richiamata rientra da sola. */
+private const val RAIL_TIME = 5_000L
 
 /** I motivi di ACTION_CLOSE_SYSTEM_DIALOGS che portano via le finestre: tasto o gesto Home, e recenti. */
 private const val HOME_KEY = "homekey"
@@ -82,6 +89,9 @@ class MainActivity : ComponentActivity() {
     private var isDefault by mutableStateOf(true)
     /** Falso quando la finestra attiva è di un'altra app, anche se Cornice si vede dietro. */
     private var onTop = true
+    /** La barra laterale nascosta è stata richiamata con un gesto. */
+    private var railOut by mutableStateOf(false)
+    private var homeTop by mutableStateOf(0)
     /** Passando dalla cronologia la Home a volte non riceve nemmeno onNewIntent. */
     private val leaving = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -155,6 +165,12 @@ class MainActivity : ComponentActivity() {
                 }
             },
             closePanels = ::closePanels,
+            showRail = { out ->
+                // Come l'elenco: davanti possono esserci finestre che coprono la Home.
+                if (out) showOverlay()
+                railOut = out
+            },
+            placed = { homeTop = it },
             query = { model.query = it },
             startFocus = { phase, minutes ->
                 askNotificationsOnce()
@@ -176,7 +192,10 @@ class MainActivity : ComponentActivity() {
                 menu = { index, anchor ->
                     val over = showOverlay()
                     if (over) {
+                        // La barra resta: il menu è attaccato al suo pallino.
+                        val rail = railOut
                         closePanels()
+                        railOut = rail
                         dotMenu = index to anchor
                     } else {
                         raise()
@@ -258,10 +277,13 @@ class MainActivity : ComponentActivity() {
                     menu = dotMenu?.let { (index, anchor) ->
                         model.workspaceApps[index].takeIf { it.isNotEmpty() }?.let { DotMenu(index, it, anchor) }
                     },
+                    railOut = railOut,
+                    rail = railState(),
+                    homeTop = homeTop,
                     actions = actions,
                     onClosing = overlay::letThrough,
                     // Dopo, non dentro la composizione che si sta per togliere.
-                    onClosed = { window.decorView.post { if (!model.drawerOpen && dotMenu == null) overlay.remove() } },
+                    onClosed = { window.decorView.post { if (!model.drawerOpen && dotMenu == null && !railOut) overlay.remove() } },
                     onHidden = { neverSeen -> window.decorView.post { overlayHidden(neverSeen) } },
                 )
             }
@@ -272,22 +294,31 @@ class MainActivity : ComponentActivity() {
             combine(OptionsStore.options, HomeKey.ready) { options, _ -> options }.collect {
                 HomeKey.sync(this@MainActivity)
                 Shell.sync(this@MainActivity, wantsShell(it))
+                // Nascondere la barra lascia più posto alle finestre.
+                if (canTile) model.useFrame(FreeWindows.frame(this@MainActivity))
             }
         }
 
         setContent {
-            val now by rememberNow(60_000)
-            val battery by rememberBattery()
+            val rail = railState()
             val focus by FocusTimer.state.collectAsStateWithLifecycle()
             val timer by FocusSettingsStore.settings.collectAsStateWithLifecycle()
             val today by FocusTimer.todayMinutes.collectAsStateWithLifecycle()
             val history by FocusTimer.history.collectAsStateWithLifecycle()
-            val options by OptionsStore.options.collectAsStateWithLifecycle()
             val homeKey by HomeKey.ready.collectAsStateWithLifecycle()
             val shell by Shell.state.collectAsStateWithLifecycle()
             val dock = remember(model.apps, model.dockKeys) { model.dock }
             val seeds by WallpaperPalette.seeds.collectAsStateWithLifecycle()
             val widgetColors = remember(seeds) { seeds?.let(::systemColors) }
+
+            // La barra richiamata rientra da sola, se non si sta usando niente di quello che apre.
+            val busy = model.drawerOpen || model.panelOpen || home.pickerOpen || dotMenu != null
+            LaunchedEffect(railOut, busy, model.workspaces.current) {
+                if (railOut && !busy) {
+                    delay(RAIL_TIME)
+                    railOut = false
+                }
+            }
 
             // Una Home non si chiude: "indietro" serve solo a richiudere i pannelli.
             BackHandler { closePanels() }
@@ -295,8 +326,8 @@ class MainActivity : ComponentActivity() {
             CorniceTheme {
                 HomeScreen(
                     HomeState(
-                        now = now,
-                        battery = battery,
+                        now = rail.now,
+                        battery = rail.battery,
                         dock = dock,
                         drawer = drawerState(),
                         drawerOverApps = overlay.shown,
@@ -307,10 +338,10 @@ class MainActivity : ComponentActivity() {
                         wallpapers = model.wallpapers,
                         settings = SettingsState(
                             open = model.settingsOpen,
-                            options = options,
+                            options = rail.options,
                             study = history,
                             themedIcons = model.wallpapers.themedIcons,
-                            battery = battery,
+                            battery = rail.battery,
                             sensorNote = remember(model.settingsOpen) { PresenceService.lastStop(this) },
                             message = model.wallpapers.configMessage,
                             canTile = canTile,
@@ -318,11 +349,9 @@ class MainActivity : ComponentActivity() {
                             homeKey = homeKey,
                             shell = shell,
                         ),
-                        workspaces = if (canTile && options.tiling) {
-                            remember(model.apps, model.workspaces) { WorkspaceState(model.workspaces.current, model.workspaceApps) }
-                        } else {
-                            null
-                        },
+                        railOut = railOut,
+                        railOverApps = overlay.shown,
+                        workspaces = rail.workspaces,
                         widgets = home.widgets,
                         widgetColors = widgetColors,
                         widgetPickerOpen = home.pickerOpen,
@@ -368,12 +397,27 @@ class MainActivity : ComponentActivity() {
         model.homeOnTop(isTopResumedActivity)
     }
 
+    @Composable
+    private fun railState(): RailState {
+        val now by rememberNow(60_000)
+        val battery by rememberBattery()
+        val options by OptionsStore.options.collectAsStateWithLifecycle()
+        val workspaces = if (canTile && options.tiling) {
+            remember(model.apps, model.workspaces) { WorkspaceState(model.workspaces.current, model.workspaceApps) }
+        } else {
+            null
+        }
+        return RailState(now, battery, options, workspaces)
+    }
+
     private val tiling get() = canTile && OptionsStore.options.value.tiling
 
     private fun wantsShell(options: dev.cornice.launcher.config.Options) = canTile && options.tiling && options.shizukuWindows
 
-    private fun launch(app: AppEntry) =
+    private fun launch(app: AppEntry) {
+        railOut = false
         if (tiling && !alwaysFull(app)) model.launchTiled(app, FreeWindows.frame(this)) else model.launch(app)
+    }
 
     /**
      * Da qui passano i widget quando si toccano: senza riquadro Android aprirebbe l'app a tutto schermo. La schermata
@@ -465,7 +509,7 @@ class MainActivity : ComponentActivity() {
     private fun overlayHidden(neverSeen: Boolean) {
         if (!overlay.shown) return
         overlay.remove()
-        if (neverSeen && model.drawerOpen) {
+        if (neverSeen && (model.drawerOpen || railOut)) {
             model.stopLaunching()
             FreeWindows.raiseHome(this)
         } else {
@@ -487,6 +531,7 @@ class MainActivity : ComponentActivity() {
 
     private fun closePanels() {
         dotMenu = null
+        railOut = false
         model.closePanels()
         home.closePicker()
     }

@@ -7,8 +7,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,12 +47,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.cornice.launcher.R
 import dev.cornice.launcher.apps.AppEntry
+import dev.cornice.launcher.config.FrameStyle
 import dev.cornice.launcher.focus.FocusSettings
 import dev.cornice.launcher.focus.FocusState
 import dev.cornice.launcher.focus.Phase
@@ -60,6 +62,7 @@ import dev.cornice.launcher.tiling.ShellState
 import dev.cornice.launcher.widgets.MEDIA_WIDGET
 import dev.cornice.launcher.widgets.PlacedWidget
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class DrawerState(val open: Boolean, val apps: List<AppEntry>, val dockKeys: List<String>, val query: String)
 
@@ -76,6 +79,9 @@ data class HomeState(
     val isDefaultLauncher: Boolean,
     val wallpapers: WallpaperState,
     val settings: SettingsState,
+    /** La barra nascosta è stata richiamata: qui, oppure in una finestra sopra le app. */
+    val railOut: Boolean,
+    val railOverApps: Boolean,
     /** Null se le finestre affiancate sono spente. */
     val workspaces: WorkspaceState?,
     val widgets: List<PlacedWidget>,
@@ -89,6 +95,9 @@ class HomeActions(
     val openDrawer: () -> Unit,
     val toggleDrawer: () -> Unit,
     val closePanels: () -> Unit,
+    val showRail: (Boolean) -> Unit,
+    /** Da che altezza dello schermo parte la Home. */
+    val placed: (Int) -> Unit,
     val query: (String) -> Unit,
     val startFocus: (Phase, Int) -> Unit,
     val stopFocus: () -> Unit,
@@ -106,54 +115,64 @@ internal val SwipeDistance = 12.dp
 @Composable
 fun HomeScreen(state: HomeState, actions: HomeActions) {
     val systemBottom = systemBottom()
-    val insets = frameInsets(systemBottom)
+    val options = state.settings.options
+    val hasTiles = state.workspaces?.let { it.apps[it.current].isNotEmpty() } == true
+    // Senza il permesso la barra non può tornare sopra le finestre: finché ce ne sono resta in vista.
+    val style = if (hasTiles && !state.settings.overApps) FrameStyle.Full else options.frame
+    val clear = !state.drawer.open && !state.wallpapers.open && !state.widgetPickerOpen && !state.settings.open
+    val edges = rememberFrameEdges(
+        style,
+        railOut = state.railOut && !state.railOverApps,
+        systemBottom = systemBottom,
+    )
+    // I widget non seguono la barra che va e viene: ognuno si dovrebbe ridisegnare a ogni passo.
+    val still = FrameInsets(
+        left = if (options.frame == FrameStyle.Full) RailWidth else EdgeWidth,
+        bottom = maxOf(EdgeWidth, systemBottom),
+    )
 
     CompositionLocalProvider(
         LocalContentColor provides MaterialTheme.colorScheme.onSurface,
         LocalThemedIcons provides state.wallpapers.themedIcons,
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            // La cornice sta ferma: le finestre affiancate ci stanno dentro, non la spostano.
-            Box(Modifier.fillMaxSize().wallpaperFrame(MaterialTheme.colorScheme.surfaceContainer, insets))
-            val panelHeight = (maxHeight - insets.top - insets.bottom) * 0.94f
+            val panelHeight = (maxHeight - still.top - still.bottom) * 0.94f
             val roomy = maxWidth > 900.dp
             val widgetBounds = remember { mutableStateMapOf<Int, Rect>() }
             var origin by remember { mutableStateOf(Offset.Zero) }
             var cardSize by remember { mutableStateOf<IntSize?>(null) }
             var dockSize by remember { mutableStateOf<IntSize?>(null) }
-            val showStudy = state.settings.options.showStudy
-            val clear = !state.drawer.open && !state.wallpapers.open && !state.widgetPickerOpen && !state.settings.open
+            val showStudy = options.showStudy
             val currentClear by rememberUpdatedState(clear)
+            val currentStyle by rememberUpdatedState(style)
             val currentSettings by rememberUpdatedState(state.settings.open)
             val onWidget = { point: Offset -> widgetBounds.values.any { it.contains(point + origin) } }
-            Rail(
-                now = state.now,
-                battery = state.battery,
-                options = state.settings.options,
-                onApps = actions.toggleDrawer,
-                onWallpapers = actions.wallpapers.toggle,
-                onPanel = actions.openPanel,
-                onSettings = actions.settings.toggle,
-                workspaces = state.workspaces,
-                onWorkspace = actions.workspaces,
-                modifier = Modifier.padding(bottom = insets.bottom),
-            )
-
             Box(
                 Modifier
                     .fillMaxSize()
-                    .padding(insets.asPadding())
-                    .clipToBounds()
-                    .onGloballyPositioned { origin = it.positionInRoot() }
+                    .onGloballyPositioned {
+                        origin = it.positionInRoot()
+                        actions.placed(it.positionOnScreen().y.roundToInt())
+                    }
                     .pointerInput(Unit) {
                         var start = Offset.Zero
                         // Un gesto fa una cosa sola: chiudere un pannello non apre subito il prossimo.
                         var done = false
                         // Conta la strada fatta in tutto: tra un evento e l'altro, con il dito lento o a 120 Hz, è poca.
                         var moved = 0f
-                        detectVerticalDragGestures(onDragStart = { start = it; done = false; moved = 0f }) { _, dy ->
-                            moved += dy
-                            if (done || onWidget(start) || abs(moved) <= SwipeDistance.toPx()) return@detectVerticalDragGestures
+                        var across = 0f
+                        detectDragGestures(onDragStart = { start = it; done = false; moved = 0f; across = 0f }) { _, by ->
+                            moved += by.y
+                            across += by.x
+                            if (done || onWidget(start)) return@detectDragGestures
+                            if (currentStyle != FrameStyle.Full && abs(across) > abs(moved)) {
+                                if (abs(across) > SwipeDistance.toPx()) {
+                                    done = true
+                                    actions.showRail(across > 0)
+                                }
+                                return@detectDragGestures
+                            }
+                            if (abs(moved) <= SwipeDistance.toPx()) return@detectDragGestures
                             done = true
                             when {
                                 currentSettings -> if (moved < 0) actions.closePanels()
@@ -172,7 +191,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
             ) {
                 // Con Shizuku Cornice sa quali finestre sono aperte; senza, potrebbe averle chiuse l'utente.
                 val covered = state.settings.shell == ShellState.Ready && !state.settings.open &&
-                    state.workspaces?.let { it.apps[it.current].isNotEmpty() } == true
+                    hasTiles
                 CompositionLocalProvider(LocalCovered provides covered) {
                     WidgetArea(
                         state.widgets,
@@ -190,106 +209,119 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
                                 card?.takeIf { showStudy }?.let { Keep(it, Alignment.CenterEnd) },
                             )
                         },
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().padding(still.asPadding()).clipToBounds(),
                     )
                 }
 
-                AnimatedVisibility(
-                    visible = clear && showStudy,
-                    modifier = Modifier.align(Alignment.CenterEnd),
-                    enter = slideInHorizontally { it },
-                    exit = slideOutHorizontally { it },
-                ) {
-                    FocusCard(
-                        state = state.focus,
-                        todayMinutes = state.todayMinutes,
-                        settings = state.timer,
-                        onStart = actions.startFocus,
-                        onStop = actions.stopFocus,
-                        modifier = Modifier.onSizeChanged { cardSize = it },
-                    )
+                FrameWithRail(
+                    edges,
+                    RailState(state.now, state.battery, options, state.workspaces),
+                    actions,
+                    systemBottom,
+                )
+                if (hasTiles && clear && style != FrameStyle.Full && !state.railOut) {
+                    RailHandle(onOpen = { actions.showRail(true) }, Modifier.align(Alignment.CenterStart))
                 }
 
-                if (!state.isDefaultLauncher) {
-                    Button(
-                        onClick = actions.becomeDefault,
-                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp),
-                    ) { Text(stringResource(R.string.become_default)) }
-                }
+                // Tutto quello che è attaccato alla cornice la segue mentre si muove.
+                Box(Modifier.fillMaxSize().insideFrame(edges).clipToBounds()) {
+                    AnimatedVisibility(
+                        visible = clear && showStudy,
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        enter = slideInHorizontally { it },
+                        exit = slideOutHorizontally { it },
+                    ) {
+                        FocusCard(
+                            state = state.focus,
+                            todayMinutes = state.todayMinutes,
+                            settings = state.timer,
+                            onStart = actions.startFocus,
+                            onStop = actions.stopFocus,
+                            modifier = Modifier.onSizeChanged { cardSize = it },
+                        )
+                    }
 
-                AnimatedVisibility(
-                    visible = clear,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    enter = slideInVertically { it },
-                    exit = slideOutVertically { it },
-                ) {
-                    Dock(
-                        state.dock,
-                        actions.app,
-                        onApps = actions.openDrawer,
-                        modifier = Modifier.onSizeChanged { dockSize = it },
-                    )
-                }
+                    if (!state.isDefaultLauncher) {
+                        Button(
+                            onClick = actions.becomeDefault,
+                            modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp),
+                        ) { Text(stringResource(R.string.become_default)) }
+                    }
 
-                AnimatedVisibility(
-                    visible = state.widgetPickerOpen,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    enter = slideInVertically { it },
-                    exit = slideOutVertically { it },
-                ) {
-                    WidgetPicker(
-                        state.widgetChoices,
-                        state.widgetColors,
-                        actions.widgets,
-                        modifier = Modifier
-                            .widthIn(max = 1000.dp)
-                            .fillMaxWidth()
-                            .fillMaxHeight(0.82f)
-                            .pointerInput(Unit) { detectTapGestures { } },
-                        onClose = actions.closePanels,
-                        // Il timer no: nella Home c'è già la colonna dello studio.
-                        builtIn = listOf(MEDIA_WIDGET),
-                    )
-                }
+                    AnimatedVisibility(
+                        visible = clear,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        enter = slideInVertically { it },
+                        exit = slideOutVertically { it },
+                    ) {
+                        Dock(
+                            state.dock,
+                            actions.app,
+                            onApps = actions.openDrawer,
+                            modifier = Modifier.onSizeChanged { dockSize = it },
+                        )
+                    }
 
-                AnimatedVisibility(
-                    visible = state.wallpapers.open,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    enter = slideInVertically { it },
-                    exit = slideOutVertically { it },
-                ) {
-                    WallpaperPicker(
-                        state.wallpapers,
-                        actions.wallpapers,
-                        modifier = Modifier
-                            .widthIn(max = 1000.dp)
-                            .fillMaxWidth()
-                            .pointerInput(Unit) { detectTapGestures { } },
-                    )
-                }
+                    AnimatedVisibility(
+                        visible = state.widgetPickerOpen,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        enter = slideInVertically { it },
+                        exit = slideOutVertically { it },
+                    ) {
+                        WidgetPicker(
+                            state.widgetChoices,
+                            state.widgetColors,
+                            actions.widgets,
+                            modifier = Modifier
+                                .widthIn(max = 1000.dp)
+                                .fillMaxWidth()
+                                .fillMaxHeight(0.82f)
+                                .pointerInput(Unit) { detectTapGestures { } },
+                            onClose = actions.closePanels,
+                            // Il timer no: nella Home c'è già la colonna dello studio.
+                            builtIn = listOf(MEDIA_WIDGET),
+                        )
+                    }
 
-                AnimatedVisibility(
-                    visible = state.settings.open,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    enter = slideInVertically { -it },
-                    exit = slideOutVertically { -it },
-                ) {
-                    SettingsPanel(
-                        state.settings,
-                        state.now.toLocalTime().toLocalDate(),
-                        actions.settings,
-                        modifier = Modifier
-                            .widthIn(max = 1060.dp)
-                            .fillMaxWidth()
-                            .heightIn(max = panelHeight)
-                            .pointerInput(Unit) { detectTapGestures { } },
-                    )
-                }
+                    AnimatedVisibility(
+                        visible = state.wallpapers.open,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        enter = slideInVertically { it },
+                        exit = slideOutVertically { it },
+                    ) {
+                        WallpaperPicker(
+                            state.wallpapers,
+                            actions.wallpapers,
+                            modifier = Modifier
+                                .widthIn(max = 1000.dp)
+                                .fillMaxWidth()
+                                .pointerInput(Unit) { detectTapGestures { } },
+                        )
+                    }
 
-                if (!state.drawerOverApps) {
-                    val slide = remember { MutableTransitionState(false) }
-                    slide.targetState = state.drawer.open
-                    SlidingDrawer(slide, state.drawer, actions, roomy, systemBottom)
+                    AnimatedVisibility(
+                        visible = state.settings.open,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        enter = slideInVertically { -it },
+                        exit = slideOutVertically { -it },
+                    ) {
+                        SettingsPanel(
+                            state.settings,
+                            state.now.toLocalTime().toLocalDate(),
+                            actions.settings,
+                            modifier = Modifier
+                                .widthIn(max = 1060.dp)
+                                .fillMaxWidth()
+                                .heightIn(max = panelHeight)
+                                .pointerInput(Unit) { detectTapGestures { } },
+                        )
+                    }
+
+                    if (!state.drawerOverApps) {
+                        val slide = remember { MutableTransitionState(false) }
+                        slide.targetState = state.drawer.open
+                        SlidingDrawer(slide, state.drawer, actions, roomy, systemBottom)
+                    }
                 }
             }
         }
@@ -302,8 +334,6 @@ fun HomeScreen(state: HomeState, actions: HomeActions) {
  */
 @Composable
 fun systemBottom(): Dp = WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding()
-
-fun frameInsets(systemBottom: Dp) = FrameInsets(bottom = maxOf(EdgeWidth, systemBottom))
 
 /**
  * L'elenco che sale dal bordo in basso, uguale nella Home e sopra le app. Con la tastiera aperta sale sopra di

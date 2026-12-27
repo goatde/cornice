@@ -14,6 +14,8 @@ What changed in each published version. Versions follow [Semantic Versioning](ht
 - A sound for the end of a session and one for the end of a break.
 - The wallpaper, settings and panel buttons in the side bar can be hidden, one by one. Swiping down on an
   empty part of the home screen still opens the settings.
+- The side bar can be hidden, leaving the frame. Swipe right on an empty part of the home screen to bring it
+  back; over tiled apps, tap the small handle on the left edge.
 - The choices of the timer are saved in the configuration file with the rest.
 
 ### Changed

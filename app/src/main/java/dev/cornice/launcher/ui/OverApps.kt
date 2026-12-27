@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import dev.cornice.launcher.apps.AppEntry
+import dev.cornice.launcher.config.FrameStyle
 import kotlinx.coroutines.delay
 
 /**
@@ -67,6 +69,11 @@ fun OverApps(
     drawer: DrawerState,
     themedIcons: Boolean,
     menu: DotMenu?,
+    /** La barra nascosta, richiamata sopra le finestre. */
+    railOut: Boolean,
+    rail: RailState,
+    /** Da che altezza parte la Home: se c'è la barra di stato sta più in basso, e la cornice deve combaciare. */
+    homeTop: Int,
     actions: HomeActions,
     /** Il pannello sta rientrando: non deve più prendere tocchi. */
     onClosing: () -> Unit,
@@ -76,8 +83,15 @@ fun OverApps(
 ) {
     val slide = remember { MutableTransitionState(false) }
     slide.targetState = drawer.open
-    val open = drawer.open || menu != null
-    val gone = !open && slide.isIdle && !slide.currentState
+    val open = drawer.open || menu != null || railOut
+    val style = rail.options.frame
+    val systemBottom = systemBottom()
+    // Parte da nascosta: appena aperta la finestra, la barra deve scorrere dentro e non comparire di colpo.
+    var out by remember { mutableStateOf(false) }
+    LaunchedEffect(railOut) { out = railOut }
+    val edges = rememberFrameEdges(style, railOut = out, systemBottom = systemBottom)
+    val railIn by remember(edges, style) { derivedStateOf { style == FrameStyle.Full || edges.insets.left <= EdgeWidth } }
+    val gone = !open && slide.isIdle && !slide.currentState && railIn
     LaunchedEffect(open) { if (!open) onClosing() }
     LaunchedEffect(gone) { if (gone) onClosed() }
 
@@ -117,8 +131,14 @@ fun OverApps(
                 .pointerInput(Unit) { detectTapGestures { actions.closePanels() } },
         ) {
             val roomy = maxWidth > 900.dp
-            val systemBottom = systemBottom()
-            Box(Modifier.fillMaxSize().padding(frameInsets(systemBottom).asPadding()).clipToBounds()) {
+            // Con la barra ferma la cornice è quella della Home, che si vede dietro: qui coprirebbe i suoi tasti.
+            if (style != FrameStyle.Full && (railOut || !railIn)) {
+                val above = homeTop - (origin?.y ?: 0)
+                Box(Modifier.fillMaxSize().padding(top = with(LocalDensity.current) { above.coerceAtLeast(0).toDp() })) {
+                    FrameWithRail(edges, rail, actions, systemBottom)
+                }
+            }
+            Box(Modifier.fillMaxSize().insideFrame(edges).clipToBounds()) {
                 SlidingDrawer(slide, drawer, actions, roomy, systemBottom)
             }
             val corner = origin

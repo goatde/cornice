@@ -179,6 +179,12 @@
     <string name="lock_wallpaper_detail">Dal prossimo sfondo che scegli</string>
     <string name="show_study">Studio nella Home</string>
     <string name="show_study_detail">La colonna a destra</string>
+    <string name="frame">Barra laterale e cornice</string>
+    <string name="frame_full">Sempre visibili</string>
+    <string name="frame_no_rail">Nascondi la barra</string>
+    <string name="frame_hint">Scorri verso destra su un punto vuoto della Home per richiamare la barra.</string>
+    <string name="frame_hint_tiling">Con le app affiancate tocca la linguetta sul bordo sinistro. Serve il permesso di aprirsi sopra le altre app: senza, la barra resta finché ci sono finestre.</string>
+    <string name="show_rail">Mostra la barra laterale</string>
     <string name="rail">Tasti nella barra laterale</string>
     <string name="rail_wallpapers">Sfondi e colori</string>
     <string name="rail_settings">Impostazioni di Cornice</string>
