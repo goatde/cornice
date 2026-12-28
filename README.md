@@ -50,6 +50,16 @@ Tiling is off by default and needs a tablet with free-form windows. It has been 
 only with One UI 6.1. Every brand handles windows in its own way, so on others the tiles may be out of
 place or open full screen. If you try it, [say how it went](../../issues/new/choose).
 
+## Roadmap
+
+| Feature | Status |
+|---|---|
+| Physical keyboard support | Next version |
+| Swap tiled windows by dragging them | Planned |
+| Android 13 support | Under consideration |
+
+Missing something? [Ask for it](../../issues/new/choose).
+
 ## Install
 
 Requires Android 14 or later. Download the APK from [Releases](../../releases) and open it on the
